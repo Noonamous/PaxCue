@@ -16,7 +16,7 @@ public sealed class DirectAudioRoute:IDisposable{
  public bool Active=>run!=null;
  static ProcessStartInfo Info(string exe,params string[] args){
   if(!File.Exists(exe))throw new FileNotFoundException("Audio output adapter unavailable");
-  var si=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};foreach(var a in args)si.ArgumentList.Add(a);return si;
+  var si=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(si,"RenderAudio");foreach(var a in args)si.ArgumentList.Add(a);return si;
  }
  public static RenderEndpoint[] ParseEndpoints(string output)=>output.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>line.TrimEnd('\r').Split('\t',2)).Where(a=>a.Length==2&&!string.IsNullOrWhiteSpace(a[0])&&!string.IsNullOrWhiteSpace(a[1])).Select(a=>new RenderEndpoint(a[0],a[1])).DistinctBy(a=>a.Id).ToArray();
  public static async Task<RenderEndpoint[]> Enumerate(string helper){

@@ -3,6 +3,18 @@ using System.Windows.Media;
 using Studio.Core;
 namespace PresenterStudio;
 public partial class MainWindow{
+ // Explicit developer check. The disposable desk captures only its own
+ // process tree. Do not retain samples or play anything through devices.
+ static async Task<string> VerifyProcessLoopback(){
+  using var bus=new ProgramAudio(AppPlaces.Helper("ProcessAudio"));
+  await bus.StartAsync();
+  await Task.Delay(350);
+  string status=bus.Status;
+  bus.Stop();
+  await bus.Released.WaitAsync(TimeSpan.FromSeconds(3));
+  if(status!="PaxCue process-only audio active")throw new InvalidDataException(status);
+  return "PaxCue process loopback activated, negotiated stereo 48 kHz and released.";
+ }
  // Generate a decoder fixture offline. Wait for the bounded writer instead
  // of racing an artificial 80–100 fps producer against a 12 fps recording.
  // AviSafetyTests separately checks immediate rejection under a stalled disk.
@@ -59,7 +71,7 @@ public partial class MainWindow{
    await WriteAviFixture(avi,320,180,frame,4);
    if(Directory.GetFiles(deep).Length!=2||new FileInfo(avi).Length<4*frame.Length)throw new IOException("Nested AVI path failed");
   }
-  var psi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};psi.ArgumentList.Add("--probe");psi.ArgumentList.Add(mp4);
+  var psi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(psi,"MediaEncoder");psi.ArgumentList.Add("--probe");psi.ArgumentList.Add(mp4);
   using(var probe=System.Diagnostics.Process.Start(psi)??throw new IOException("MP4 probe start failed")){string output=await probe.StandardOutput.ReadToEndAsync();string failure=await probe.StandardError.ReadToEndAsync();await probe.WaitForExitAsync();var values=output.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();if(probe.ExitCode!=0||values.Length!=4||values[0]!=320||values[1]!=180||values[2]<200||values[3]>40)throw new InvalidDataException("MP4 actual decode/orientation failed: "+output+" "+failure);}
   // Verify the composed program path including the actual MediaPlayer decoder.
   var clip=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","TestAssets","color-bars.avi"));var vid=new Element(Guid.NewGuid(),ShapeType.Video,clip,0,0,1920,1080);
@@ -70,17 +82,17 @@ public partial class MainWindow{
   var moving=Path.Combine(VerificationFiles.Folder,"recording-video-test.mp4");var liveSurface=new Surface(){Bus=media};liveSurface.Draw(engine.State);
   using(var writer=new Mp4Writer(moving,encoder,320,180,12)){for(int i=0;i<15;i++){await Task.Delay(85);liveSurface.Draw(engine.State);writer.AddFrame(CaptureFrame(liveSurface,320,180));}writer.Finish();}
   liveSurface.StopRenderingTimers();engine.Execute(new CueAction(ActionKind.ClearPlanes,Plane.Media));media.SetVolume(.75,false);
-  var videoPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};videoPsi.ArgumentList.Add("--probe");videoPsi.ArgumentList.Add(moving);
+  var videoPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(videoPsi,"MediaEncoder");videoPsi.ArgumentList.Add("--probe");videoPsi.ArgumentList.Add(moving);
   using(var probe=System.Diagnostics.Process.Start(videoPsi)??throw new IOException("Video probe start failed")){string output=await probe.StandardOutput.ReadToEndAsync();string failure=await probe.StandardError.ReadToEndAsync();await probe.WaitForExitAsync();var v=output.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();if(probe.ExitCode!=0||v.Length!=4||v[2]<35||v[3]<35)throw new InvalidDataException("Program video capture decoded black: "+output+" "+failure);}
   using(var synthetic=new ProgramAudio(AppPlaces.Helper("ProcessAudio"))){
    await synthetic.StartAsync(true);for(int i=0;i<40&&synthetic.BufferedBytes<16000;i++)await Task.Delay(25);
    if(synthetic.BufferedBytes<16000||synthetic.Peak<1000)throw new InvalidDataException("Synthetic app PCM adapter did not produce test tone");
    var av=Path.Combine(VerificationFiles.Folder,"recording-audio-test.mp4");
    using(var writer=new Mp4Writer(av,encoder,320,180,12,synthetic.Pull)){for(int i=0;i<24;i++){writer.AddFrame(frame);await Task.Delay(84);}writer.Finish();}
-   synthetic.Stop();var audioPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};audioPsi.ArgumentList.Add("--probe-audio");audioPsi.ArgumentList.Add(av);
+   synthetic.Stop();var audioPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(audioPsi,"MediaEncoder");audioPsi.ArgumentList.Add("--probe-audio");audioPsi.ArgumentList.Add(av);
    using var probe=System.Diagnostics.Process.Start(audioPsi)??throw new IOException("AAC probe start failed");string output=await probe.StandardOutput.ReadToEndAsync();string failure=await probe.StandardError.ReadToEndAsync();await probe.WaitForExitAsync();var a=output.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();if(probe.ExitCode!=0||a.Length!=4||a[0]!=48000||a[1]!=2||a[2]<90000||a[2]>105000||a[3]<1000)throw new InvalidDataException("AAC actual decode failed: "+output+" "+failure);
   }
-  var hd=Path.Combine(VerificationFiles.Folder,"recording-hd-test.mp4");var hdf=CaptureFrame(orientation,1280,720);using(var writer=new Mp4Writer(hd,encoder,1280,720,24)){for(int i=0;i<12;i++){writer.SubmitCapturedFrame(hdf);await Task.Delay(45);}writer.Finish();}var hdPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};hdPsi.ArgumentList.Add("--probe");hdPsi.ArgumentList.Add(hd);using(var hp=System.Diagnostics.Process.Start(hdPsi)??throw new IOException("HD probe start failed")){var o=await hp.StandardOutput.ReadToEndAsync();await hp.WaitForExitAsync();if(hp.ExitCode!=0||!o.StartsWith("1280 720"))throw new InvalidDataException("HD capture failed: "+o);}
+  var hd=Path.Combine(VerificationFiles.Folder,"recording-hd-test.mp4");var hdf=CaptureFrame(orientation,1280,720);using(var writer=new Mp4Writer(hd,encoder,1280,720,24)){for(int i=0;i<12;i++){writer.SubmitCapturedFrame(hdf);await Task.Delay(45);}writer.Finish();}var hdPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(hdPsi,"MediaEncoder");hdPsi.ArgumentList.Add("--probe");hdPsi.ArgumentList.Add(hd);using(var hp=System.Diagnostics.Process.Start(hdPsi)??throw new IOException("HD probe start failed")){var o=await hp.StandardOutput.ReadToEndAsync();await hp.WaitForExitAsync();if(hp.ExitCode!=0||!o.StartsWith("1280 720"))throw new InvalidDataException("HD capture failed: "+o);}
   return "actual RGB AVI and H.264 MP4 encoded and decoded, zero-frame stop preserved prior file, deep-folder and long filename recording, orientation and program video verified; synthetic PCM-to-AAC stereo in MP4 decoded with correct sample count and nonzero amplitude; real process audio capture not activated; 720p H.264 encoding/decoding verified";
  }
 }

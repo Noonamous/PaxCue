@@ -9,11 +9,8 @@ the hash differs or your organization blocks the package.
 1. Use Windows 11 x64 and the current Microsoft .NET 10 Desktop Runtime
    (x64) in its standard location. Windows PowerShell 5.1 must be available.
    https://dotnet.microsoft.com/download/dotnet/10.0
-   Install Microsoft Visual C++ v14 Redistributable x64 separately
-   (14.44.35207 or newer). Use Microsoft as the download source.
-   https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
-   Read NOTICES.txt first. External recipients must agree to the binary
-   conditions before obtaining or using the prebuilt helpers.
+   Keep PaxCue.Worker.dll and its configuration in Release. Windows
+   Media Foundation is required for camera and video functions.
 2. Run Get-FileHash -Algorithm SHA256 on the downloaded ZIP in PowerShell.
    Compare with the trusted release checksum. Extract the entire ZIP into
    a new writable local folder. Keep its contents together.

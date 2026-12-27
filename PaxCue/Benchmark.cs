@@ -57,6 +57,7 @@ public partial class MainWindow{
   if(args.Contains("--tests"))return ()=>Task.FromResult(Tests.Run());
   if(args.Contains("--guard"))return VerifyProductionSafety;
   if(args.Contains("--mixed-audio"))return VerifyAudioInput;
+  if(args.Contains("--process-loopback"))return VerifyProcessLoopback;
   if(args.Contains("--recording"))return TestRecording;
   if(args.Contains("--sustained"))return VerifySustainedCapture;
   if(args.Contains("--workspace"))return async()=>string.Join(Environment.NewLine,VerifyWorkspaceSession(),await CheckRecovery(),VerifyPortableTransfer());

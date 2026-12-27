@@ -16,7 +16,7 @@ public static class PdfPageImport{
  }
  static async Task<string> Run(string exe,IEnumerable<string> args,CancellationToken cancel,int seconds){
   cancel.ThrowIfCancellationRequested();
-  var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+  var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(start,"PdfPages");
   foreach(var arg in args)start.ArgumentList.Add(arg);
   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
   using var p=Process.Start(start)??throw new IOException("PDF renderer could not start");
@@ -50,7 +50,7 @@ public static class PdfPageImport{
   if((File.GetAttributes(output)&FileAttributes.ReparsePoint)!=0)throw new IOException("Choose a local import folder.");
   try{
    if(system){
-    // The Windows bridge writes page-N.png with CreateFileW. A nested staging
+    // The worker creates page-N.png exclusively. A nested staging
     // directory can exceed MAX_PATH. Preserve normal paths in the workspace.
     var destination=output;
     if(output.Length+@"\page-200.png".Length>=260&&!output.StartsWith(@"\\?\",StringComparison.Ordinal)&&!output.StartsWith(@"\\.\",StringComparison.Ordinal))

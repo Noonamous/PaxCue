@@ -43,7 +43,7 @@ public partial class MainWindow{
     for(int i=0;i<15;i++){writer.AddFrame(frame);var other=streamFeed.Pull(16000);if(i==3&&!other.Any(v=>v!=0))throw new InvalidDataException("Independent capture feed was starved");await Task.Delay(84);}
     writer.Finish();
    }
-   var info=new ProcessStartInfo(encoder){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};info.ArgumentList.Add("--probe-audio");info.ArgumentList.Add(path);
+   var info=new ProcessStartInfo(encoder){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(info,"MediaEncoder");info.ArgumentList.Add("--probe-audio");info.ArgumentList.Add(path);
    using var probe=Process.Start(info)??throw new IOException("Synthetic mixed audio probe failed");var report=await probe.StandardOutput.ReadToEndAsync();await probe.WaitForExitAsync();var a=report.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
    if(probe.ExitCode!=0||a.Length!=4||a[0]!=48000||a[1]!=2||a[2]<50000||a[3]<1000||engine.State!=prior)throw new InvalidDataException("Mixed result did not decode or altered live output");
    async Task waitPackets(){

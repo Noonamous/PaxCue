@@ -14,8 +14,9 @@ automation. Save a new workspace copy to keep the edits.
 
 StageChart imports selectable chord-chart text from PDFs. Verify chords
 and line breaks. Page import renders pages and does not perform OCR.
-Install Microsoft Visual C++ v14 Redistributable x64 separately for the
-five native helpers. See NOTICES.txt for binary conditions.
+PDF pages, MP4 recording, camera, process audio and selected audio output
+use a managed worker. App audio uses the requesting PaxCue process tree
+only. If Windows refuses capture, there is no system audio fallback.
 Windows packaging uses your installed .NET 10 Desktop Runtime. No Microsoft
 executable host, runtime installer, external plugins, font collection,
 commercial Scripture or worship media is bundled.

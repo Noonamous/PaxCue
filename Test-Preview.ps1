@@ -11,7 +11,7 @@ if($ManagedOnly){
  $root=Join-Path $PSScriptRoot ('out\test-'+[guid]::NewGuid().ToString('N'))
  New-Item -ItemType Directory -Path "$root\Release"|Out-Null
  Copy-Item -LiteralPath "$PSScriptRoot\Launch PaxCue.cmd" -Destination $root
- foreach($file in 'PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json'){
+ foreach($file in 'PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json','PaxCue.Worker.dll','PaxCue.Worker.deps.json','PaxCue.Worker.runtimeconfig.json'){
   Copy-Item -LiteralPath "$PSScriptRoot\out\publish\$file" -Destination "$root\Release"
  }
 }else{
@@ -32,7 +32,7 @@ Assert-Payload
 $launcher=Join-Path $root 'Launch PaxCue.cmd'
 $bin=Join-Path $root 'Release'
 $profile=[guid]::NewGuid().ToString('N')
-function Invoke-Check([ValidateSet('launch-create','launch-return','arrangements','pdf-pages','clip-ui','effect-error')]$Mode){
+function Invoke-Check([ValidateSet('launch-create','launch-return','arrangements','pdf-pages','clip-ui','effect-error','recording')]$Mode){
  $id=[guid]::NewGuid().ToString('N')
  $file="$bin\rehearsal-$id\quick.txt"
  if(Test-Path -LiteralPath $file){throw 'Occupied test scope'}
@@ -55,6 +55,9 @@ if(!$ManagedOnly){
  if($Media){
   & python -I "$PSScriptRoot\tests\make-fixtures.py" "$root\TestAssets"
   if($LASTEXITCODE){throw 'Fixture creation failed'}
+  & python -I "$PSScriptRoot\tests\worker-protocols.py" "$root\Release"
+  if($LASTEXITCODE){throw 'Worker verification failed'}
+  if((Invoke-Check recording) -notmatch '720p H.264 encoding/decoding verified'){throw 'Recording workflow failed'}
   if((Invoke-Check clip-ui) -notmatch 'AVI video opened'){throw 'Decoder missing'}
   if((Invoke-Check effect-error) -notmatch 'failed effect released its slot'){throw 'Audio recovery failed'}
  }

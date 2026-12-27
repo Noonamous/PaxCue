@@ -11,7 +11,7 @@ public sealed class LiveInputBus:IDisposable{
  public bool Running=>process is {HasExited:false};
  public string Status{get;private set;}="Input off";
  public LiveInputBus(string helperPath){helper=helperPath;}
- ProcessStartInfo Info(params string[] args){var p=new ProcessStartInfo{FileName=helper,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};foreach(var a in args)p.ArgumentList.Add(a);return p;}
+ ProcessStartInfo Info(params string[] args){var p=new ProcessStartInfo{FileName=helper,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(p,"LiveCamera");foreach(var a in args)p.ArgumentList.Add(a);return p;}
  public async Task<CameraDevice[]> EnumerateAsync(){
   if(!File.Exists(helper))throw new FileNotFoundException("Local camera adapter unavailable",helper);
   using var p=Process.Start(Info("--list"))??throw new IOException("Cannot enumerate camera devices");

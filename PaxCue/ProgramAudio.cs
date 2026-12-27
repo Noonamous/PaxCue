@@ -16,7 +16,12 @@ public sealed class ProgramAudio:IDisposable{
  public ProgramAudio(string path){helper=path;}
  public async Task StartAsync(bool synthetic=false){
   Stop();if(!File.Exists(helper))throw new FileNotFoundException("Application audio adapter unavailable",helper);
-  var si=new ProcessStartInfo{FileName=helper,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};si.ArgumentList.Add(synthetic?"--synthetic":"--presenter");
+  var si=new ProcessStartInfo{FileName=helper,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(si,"ProcessAudio");si.ArgumentList.Add(synthetic?"--synthetic":"--presenter");
+  if(!synthetic&&OperatingSystem.IsWindows()){
+   using var self=Process.GetCurrentProcess();
+   si.ArgumentList.Add(self.Id.ToString());
+   si.ArgumentList.Add(self.StartTime.ToFileTimeUtc().ToString());
+  }
   var p=Process.Start(si)??throw new IOException("Cannot start app audio helper");process=p;var source=new CancellationTokenSource();cancel=source;int run=Interlocked.Increment(ref generation);Status="Starting app-only audio";
   var errors=p.StandardError.ReadToEndAsync();var stream=p.StandardOutput.BaseStream;
   try{
@@ -24,7 +29,7 @@ public sealed class ProgramAudio:IDisposable{
    if(System.Text.Encoding.ASCII.GetString(head,0,7)!="STAUD01"||BitConverter.ToInt32(head,8)!=48000||BitConverter.ToInt32(head,12)!=2||BitConverter.ToInt32(head,16)!=16)throw new InvalidDataException("Invalid audio adapter format");
    if(run!=Volatile.Read(ref generation))throw new OperationCanceledException("The audio capture was stopped.");
    var active=new PcmFanout();bus=active;pcm=active.Subscribe();
-   Status=synthetic?"Synthetic audio active":"Presenter process-only audio active";
+   Status=synthetic?"Synthetic audio active":"PaxCue process-only audio active";
    reader=Task.Run(async()=>{
     try{
      while(!source.IsCancellationRequested){

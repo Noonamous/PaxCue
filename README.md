@@ -6,7 +6,7 @@ PaxCue is a Windows x64 presentation desk for rehearsing a service, arranging sl
 
 StageChart reads chord charts from PDFs with selectable text. Check section breaks and chord alignment before changing key or capo. Import PDF pages separately to preserve page appearance. Scans have no automatic chord recognition.
 
-Full builds also need the [Microsoft Visual C++ v14 Redistributable for x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) version 14.44.35207 or newer. Read the [binary conditions](NOTICES.txt) before obtaining or using a prebuilt package. Follow [Quick start](QUICK%20START.txt). Use a new, writable folder, a standard account and the latest supported [Microsoft .NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/download/dotnet/10.0). The Windows package is unsigned. Check the release checksum. Respect SmartScreen and organization policy. Do not weaken Windows protection to run it.
+See [platform requirements and licenses](NOTICES.txt). Follow [Quick start](QUICK%20START.txt). Use a new, writable folder, a standard account and the latest supported [Microsoft .NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/download/dotnet/10.0). The Windows package is unsigned. Check the release checksum. Respect SmartScreen and organization policy. Do not weaken Windows protection to run it.
 
 1. Open `Launch PaxCue.cmd`. Leave Audience and Stage outputs off.
 2. Choose the fictional rehearsal under Service order. Toggle **Arrange** above the grid.
@@ -27,9 +27,9 @@ For the managed desk and a disposable rehearsal, run from this folder.
 ./Test-Preview.ps1 -ManagedOnly
 ```
 
-The managed check uses the command launcher. It covers arrangement editing, save, blackout, restart and recovery. Test evidence and a runnable copy appear below `out`. For the managed desk alone, use `dotnet .\out\publish\PaxCue.dll`. It lacks the native PDF page renderer, camera, encoder and audio helpers. The managed build restores from installed SDK packs with an empty local source.
+Both builds include the same [managed Windows worker](Worker). It runs PDF rendering, encoding, camera and audio operations in isolated child processes. Use the command launcher. The quick build skips creating the ZIP. It restores from installed SDK packs with an empty local feed. No Visual Studio C++ or Windows SDK installation is needed.
 
-For a full build in a different clean checkout, use appropriately licensed Visual Studio 2022 C++ tools (MSVC v143, x64), Windows SDK 10.0.26100 with C++/WinRT and the Visual Studio installer discovery utility. Review [notices](NOTICES.txt) before distributing any binaries.
+To create a portable ZIP, start in a separate fresh checkout.
 
 ```powershell
 ./Build-Preview.ps1
@@ -37,7 +37,7 @@ Expand-Archive -LiteralPath '.\out\PaxCue-v0.2.1-Preview-win-x64.zip' -Destinati
 ./Test-Preview.ps1 -PackageRoot '.\out\rehearsal\PaxCue v0.2.1 Preview'
 ```
 
-The full checks add PDF page import. Append `-Media` to the test command for generated silence and color bars, using Python 3. Test only a disposable extraction. The optional chart development tests require additional local synthetic PDFs. They are excluded from this source archive.
+The full checks add PDF page import. The optional media pass also runs the managed worker protocol tests, generates synthetic frames and PCM samples, and checks actual H.264 and AAC recording. It uses a discard sink for audio output. Process loopback needs a separate explicit check with a disposable desk and no live content. Append `-Media` to the test command for generated silence and color bars, using Python 3. Test only a disposable extraction. The optional chart development tests require additional local synthetic PDFs. They are excluded from this source archive.
 
 ## Scope and privacy
 

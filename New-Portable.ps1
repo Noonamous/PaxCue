@@ -6,12 +6,11 @@ $root=$PSScriptRoot
 $out=Join-Path $root 'out'
 $build=Join-Path $out 'publish'
 $exe=Join-Path $DotnetRoot 'dotnet.exe'
-$helpers='LiveCamera','MediaEncoder','ProcessAudio','RenderAudio','PdfPages'
 $package=Join-Path $out 'PaxCue v0.2.1 Preview'
 $target=Join-Path $package 'Release'
 if(Test-Path -LiteralPath $package){throw 'Refusing to reuse a package folder.'}
 New-Item -ItemType Directory -Path $package,$target|Out-Null
-$files=@('PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json')+@($helpers|ForEach-Object {"$_.exe"})
+$files=@('PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json','PaxCue.Worker.dll','PaxCue.Worker.deps.json','PaxCue.Worker.runtimeconfig.json')
 foreach($name in $files){[IO.File]::Copy((Join-Path $build $name),(Join-Path $target $name))}
 foreach($name in 'Launch PaxCue.cmd','QUICK START.txt','RELEASE NOTES.txt','NOTICES.txt','LICENSE'){
  [IO.File]::Copy((Join-Path $root $name),(Join-Path $package $name))

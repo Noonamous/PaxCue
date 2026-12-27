@@ -24,7 +24,7 @@ public sealed class Mp4Writer:IProgramRecorder{
   if(!File.Exists(encoder))throw new FileNotFoundException("Windows media encoder not installed",encoder);
   if(width<16||height<16||width>1920||height>1080||width%2!=0||height%2!=0||fps is <1 or >60)throw new ArgumentOutOfRangeException();
   destination=selected;destination.Check();tempPath=destination.PartialFile(".partial.mp4");frameBytes=checked(((width*3+3)&~3)*height);maxFrames=fps*3600;this.audioProvider=audioProvider;if(audioProvider!=null&&48000%fps!=0)throw new ArgumentException("Audio mode requires an integer 48kHz block per frame");audioBytes=audioProvider==null?0:48000/fps*4;frames=new(Math.Clamp(32_000_000/(frameBytes+audioBytes),2,8));
-  var si=new ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true};
+  var si=new ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(si,"MediaEncoder");
   foreach(var a in new[]{EncoderPath(tempPath),width.ToString(),height.ToString(),fps.ToString()})si.ArgumentList.Add(a);if(audioProvider!=null)si.ArgumentList.Add("--audio");
   process=Process.Start(si)??throw new IOException("Cannot start media encoder");errors=process.StandardError.ReadToEndAsync();
   worker=FrameWriterWorker.Start(()=>{

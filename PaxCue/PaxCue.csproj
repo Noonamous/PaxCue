@@ -3,11 +3,6 @@
   <ItemGroup>
     <Resource Include="Brand\PaxCue-white.png;Brand\PaxCue-white.ico" />
     <ProjectReference Include="..\Studio.Core\Studio.Core.csproj" />
-    <None Update="PdfPages.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="MediaEncoder.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="LiveCamera.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="ProcessAudio.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="RenderAudio.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>
