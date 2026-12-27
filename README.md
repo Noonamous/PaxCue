@@ -2,7 +2,7 @@
 
 PaxCue is a Windows x64 presentation desk for rehearsing a service, arranging slides and keeping the operator, audience and stage views distinct. **Use it for evaluation with fictional material.** Physical venue operation, device compatibility and a full service have not been certified.
 
-**Private review build.** Extract the supplied Windows ZIP into its own writable folder. The [public releases](https://github.com/Noonamous/PaxCue/releases) page lists previously published versions.
+**[Download PaxCue 0.2.2 Windows preview](https://github.com/Noonamous/PaxCue/releases/download/v0.2.2-preview/PaxCue-v0.2.2-Preview-win-x64.zip).** Extract the ZIP into its own writable folder. See [release notes and checksums](https://github.com/Noonamous/PaxCue/releases/tag/v0.2.2-preview).
 
 ## First launch
 
