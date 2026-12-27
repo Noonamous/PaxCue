@@ -82,7 +82,7 @@ public partial class MainWindow{
   state.Text=T("Cancelling after the current file…");
  }
  void ImportInBackground(string[] files)=>_=ReadDocuments(files,false,read=>FinishImport(files,read,null,null),(text,_)=>state.Text=text);
- async Task ReadDocuments(string[] files,bool charts,Action<ImportRead> finish,Action<string,bool> say,Func<bool>? stillOpen=null){
+ async Task ReadDocuments(string[] files,bool charts,Action<ImportRead> finish,Action<string,bool> say,Func<bool>? stillOpen=null,ProSelection? migration=null){
   if(!CanImport()){say(state.Text,true);return;}
   if(importOperation!=null){say(T("An import is already running."),true);return;}
   using var stop=importOperation=new CancellationTokenSource();
@@ -92,7 +92,7 @@ public partial class MainWindow{
    say(T("Reading files. You can keep running the service."),false);
    var done=new TaskCompletionSource<ImportRead>(TaskCreationOptions.RunContinuationsAsynchronously);
    var worker=new Thread(()=>{
-    try{done.TrySetResult(ReadImports(files,charts,stop.Token));}
+    try{done.TrySetResult(ReadImports(files,charts,stop.Token,migration));}
     catch(Exception ex){done.TrySetException(ex);}
    }){IsBackground=true,Name="Presenter document import"};
    if(OperatingSystem.IsWindows())worker.SetApartmentState(ApartmentState.STA);

@@ -2,7 +2,7 @@ using System.IO;
 using Studio.Core;
 namespace PresenterStudio;
 /// <summary>Finds the pictures, videos and sounds a ProPresenter file refers to: inside the same archive, beside the file, or where it says they are on this computer. It never opens a network address.</summary>
-internal sealed class NativeMedia(NativeArchive? archive,string? folder,string? beside){
+internal sealed class NativeMedia(NativeArchive? archive,string? folder,string? beside,IReadOnlyDictionary<string,string>? links=null){
  const long MaxFile=2_000_000_000,MaxTotal=8_000_000_000;readonly Dictionary<string,string?> known=new(StringComparer.OrdinalIgnoreCase);readonly List<string> missing=[],unsupported=[];long total;
  public static bool IsImage(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp";
  public static bool IsAudio(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".wav" or ".mp3" or ".m4a" or ".wma";
@@ -15,13 +15,13 @@ internal sealed class NativeMedia(NativeArchive? archive,string? folder,string? 
  public string? Find(NativeImport.Wire? url){
   var name=Name(url);if(name==""){if(url!=null)Miss("a file without a name");return null;}
   var key=(url!.Msg(4)?.Int(1)??0)+"|"+name;string leaf=Path.GetFileName(name.Replace('\\','/').TrimEnd('/'));string? found=null;if(known.TryGetValue(key,out var was)){if(was==null)(Supported(leaf)?missing:unsupported).Add(leaf);return was;}
-  if(!Supported(leaf))unsupported.Add(leaf);else{found=FromArchive(name,leaf)??OnDisk(url,name);if(found==null)Miss(leaf);}
+  if(!Supported(leaf))unsupported.Add(leaf);else{found=FromArchive(name,leaf)??OnDisk(url,name)??links?.GetValueOrDefault(leaf);if(found==null)Miss(leaf);}
   return known[key]=found;
  }
  /// <summary>For files that only give a path: inside the same archive, beside the file, or at that place on this computer.</summary>
  public string? FindFile(string name){
   string leaf=Path.GetFileName(name.Replace('\\','/').TrimEnd('/'));if(leaf=="")return null;if(known.TryGetValue(name,out var was)){if(was==null)(Supported(leaf)?missing:unsupported).Add(leaf);return was;}if(!Supported(leaf)){unsupported.Add(leaf);return known[name]=null;}
-  var found=FromArchive(name,leaf);if(found==null&&beside!=null&&File.Exists(Path.Combine(beside,leaf)))found=Path.Combine(beside,leaf);if(found==null&&Workspace.LocalMedia(name)&&File.Exists(name))found=name;if(found==null)Miss(leaf);return known[name]=found;
+  var found=FromArchive(name,leaf);if(found==null&&beside!=null&&File.Exists(Path.Combine(beside,leaf)))found=Path.Combine(beside,leaf);if(found==null&&Workspace.LocalMedia(name)&&File.Exists(name))found=name;found??=links?.GetValueOrDefault(leaf);if(found==null)Miss(leaf);return known[name]=found;
  }
  void Miss(string name){if(!missing.Contains(name))missing.Add(name);}
  string? FromArchive(string name,string leaf){

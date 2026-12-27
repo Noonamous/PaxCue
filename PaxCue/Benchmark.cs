@@ -65,6 +65,8 @@ public partial class MainWindow{
   if(args.Contains("--input-ui"))return VerifyInputSafety;
   if(args.Contains("--keyboard"))return ()=>Task.FromResult(VerifyKeyboardSafety());
   if(args.Contains("--timing-ui"))return ()=>Task.FromResult(VerifyActiveAutomation());
+  if(args.Contains("--migration"))return VerifyMigration;
+  if(args.Contains("--welcome"))return VerifyWelcome;
   if(args.Contains("--stage-ui"))return ()=>Task.FromResult(VerifyStagePanels());
   if(args.Contains("--capture-ui"))return ()=>Task.FromResult(VerifyCaptureInterface());
   if(args.Contains("--timer-ui"))return VerifyTimerInterface;

@@ -1,4 +1,4 @@
-PaxCue 0.2.1  /  Windows x64 preview
+PaxCue 0.2.2  /  Windows x64 preview
 
 Evaluate with fictional data and real outputs disabled. Keep your previous
 version and back up shows separately. This build is unsigned. Windows
@@ -17,6 +17,10 @@ the hash differs or your organization blocks the package.
 3. Double-click Launch PaxCue.cmd. The launcher checks the runtime and
    starts the managed desktop using your installed dotnet.exe. Task Manager
    can show dotnet. The application assembly is PaxCue.dll.
+   Choose Get started or Skip setup. Return from Help > PaxCue setup.
+   For a ProPresenter export, select Import from ProPresenter or use
+   File > Import > From ProPresenter. Read the review before adding
+   content. Test on a copy and verify all media and actions.
 4. Select Sunday rehearsal. Leave Audience and Stage switches off. Take
    one slide and use Next. F8 blacks the audience and F8 again restores.
    F9 clears the slide. F10 stops automation. Verify the on-screen status.

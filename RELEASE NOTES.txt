@@ -1,4 +1,13 @@
-PaxCue 0.2.1  /  Windows x64 preview
+PaxCue 0.2.2  /  Windows x64 preview
+
+The first launch offers optional guided setup for startup, displays,
+a local stage preview and a fictional rehearsal. Skip setup goes directly
+to the operator. Reopen setup from Help. Saved workspaces keep their routes.
+
+Import from ProPresenter scans local export folders and subfolders, keeps
+library collections and reviews files before committing. Optional loose
+media links depend on the original folder. Some effects, accounts, licenses,
+standalone themes, device settings and stage layouts need separate setup.
 
 Arrange opens a group row above the named order in Show. Drag groups to
 insert, including repeats. Drag visits to move them. Hover or focus for X.

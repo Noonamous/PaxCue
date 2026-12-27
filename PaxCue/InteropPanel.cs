@@ -257,6 +257,8 @@ public partial class MainWindow{
   using var read=ReadImports(files);FinishImport(files,read,backgrounds,replace);
  }
  sealed record ImportRead(List<ImportResult> Songs,List<NativePlan> Plans,List<string> Notes,List<string> Failures):IDisposable{
+  public ProSelection? Migration;
+  public Dictionary<Guid,string> SourceFolders {get;}=[];
   public ImportAssets Assets{get;}=new();
   public HashSet<Guid> PowerPointSongs{get;}=[];
   public ImportResult ForOptions(ImportResult item,bool backgrounds)=>!backgrounds&&PowerPointSongs.Contains(item.Presentation.Id)?WithoutBackground(item):item;
@@ -297,15 +299,22 @@ public partial class MainWindow{
   placed.Add(song.Id,song.Id);
   return next with{Library=[..next.Library,song]};
  }
- static ImportRead ReadImports(string[] files,bool chartMode=false,System.Threading.CancellationToken cancel=default){
+ static ImportRead ReadImports(string[] files,bool chartMode=false,System.Threading.CancellationToken cancel=default,ProSelection? migration=null){
   var imports=new List<ImportResult>();var plans=new List<NativePlan>();var notes=new List<string>();var failures=new List<string>();
   var read=new ImportRead(imports,plans,notes,failures);long studioBytes=0;
-  if(files.Length>50)failures.Add("Only the first 50 files were read. Import the rest separately.");
-  foreach(var file in files.Take(50)){
+  read.Migration=migration;
+  if(migration==null&&files.Length>50)failures.Add("Only the first 50 files were read. Import the rest separately.");
+  foreach(var file in files.Take(migration==null?50:ProSelection.Maximum)){
    if(cancel.IsCancellationRequested)break;
    try{
     var ext=Path.GetExtension(file).ToLowerInvariant();
-    if(ext is ".pro" or ".probundle" or ".proplaylist"||OldPresentation.Handles(ext)){var package=read.Assets.Read(folder=>NativeImport.FileRead(file,folder));imports.AddRange(package.Songs);plans.AddRange(package.Plans);notes.AddRange(package.Warnings);}
+    if(ext is ".pro" or ".probundle" or ".proplaylist"||OldPresentation.Handles(ext)){if(migration!=null) migration.Validate(file);
+     var package=read.Assets.Read(folder=>NativeImport.FileRead(file,folder,migration?.Links));
+     if(migration!=null){
+      if(imports.Count+package.Songs.Length>3000){read.Failures.Add("Limit of 3,000 presentations exceeded. Select smaller folders.");read.Songs.Clear();read.Plans.Clear();read.Migration=null;break;}
+      foreach(var item in package.Songs)read.SourceFolders[item.Presentation.Id]=migration.Library(file);
+     }
+     imports.AddRange(package.Songs);plans.AddRange(package.Plans);notes.AddRange(package.Warnings);}
     else if(ext==".pdf")imports.Add(new(ChartPdf.Read(file),[]));
     else if(ext==".stagechart"){
      using var stream=File.OpenRead(file);
@@ -344,7 +353,7 @@ public partial class MainWindow{
  void FinishImport(string[] files,ImportRead read,bool? backgrounds,bool? replace){
   if(!CanImport())return;var session=mediaSession;
   var imports=read.Songs;var failures=read.Failures;var notes=new HashSet<string>();int added=0;
-  if(imports.Count>0||read.Plans.Count>0){
+  if(imports.Count>0||read.Plans.Count>0||read.Migration?.Media.Length>0){
    var original=doc;var existing=read.ReviewTitles(original);
    var options=backgrounds!=null||replace!=null?new ImportChoice(backgrounds??true,replace??false):AskImport(files.Any(f=>f.EndsWith(".pptx",StringComparison.OrdinalIgnoreCase)),existing,read.Separate);
    if(options==null||!ReferenceEquals(original,doc)||session!=mediaSession||importOperation?.IsCancellationRequested==true||!CanImport()){state.Text=T("Import cancelled. Nothing changed.");return;}if(!options.Backgrounds)imports=imports.Select(item=>read.ForOptions(item,false)).ToList();
@@ -357,6 +366,7 @@ public partial class MainWindow{
      (next,var song,var time)=NativeLinks.AttachAll(next,import,notes);song=Colored(song);if(time!=null)timelines.Add((song.Id,time));
      next=PlaceImport(next,read,song,options.Replace,placed);
     }
+    if(read.Migration!=null)next=read.Migration.Organize(next,read.SourceFolders,placed,notes);
     next=NativeLinks.AddPlans(next,read.Plans,placed,notes);added=next.Playlists.Length-doc.Playlists.Length;
     if(added>0&&read.StudioSongs.Count==0)playlist=next.Playlists[doc.Playlists.Length].Id;
     foreach(var (made,time) in timelines)next=NativeLinks.AddTimeline(next,placed[made],time,notes);

@@ -21,6 +21,7 @@ public partial class MainWindow{
   }
   preferenceStore=new SessionPreferenceStore(Path.Combine(launcherProfile??Path.Combine(AppPlaces.Home,"Preferences"),"session.json"));
   sessionPrefs=preferenceStore.Read();UseLanguage(sessionPrefs.Language);
+  if(!verify)CheckWelcome();
   if(!sessionPrefs.RestoreLast||sessionPrefs.Recent?.FirstOrDefault() is not RecentWorkspace recent)return;
   if(verify&&!string.Equals(recent.Path,Path.Combine(launcherProfile!,"rehearsal.presenter.json"),StringComparison.OrdinalIgnoreCase)){
    startupIssue="The rehearsal requested a workspace outside its fixture.";return;

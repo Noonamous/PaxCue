@@ -1,8 +1,20 @@
-# PaxCue 0.2.1 · Windows preview
+# PaxCue 0.2.2 · Windows preview
 
 PaxCue is a Windows x64 presentation desk for rehearsing a service, arranging slides and keeping the operator, audience and stage views distinct. **Use it for evaluation with fictional material.** Physical venue operation, device compatibility and a full service have not been certified.
 
-**[Download PaxCue 0.2.1 for Windows](https://github.com/Noonamous/PaxCue/releases/tag/v0.2.1-preview)** - free, open-source pre-release.
+**[Download PaxCue 0.2.2 for Windows](https://github.com/Noonamous/PaxCue/releases/tag/v0.2.2-preview)** - free, open-source pre-release.
+
+## First launch
+
+Choose **Get started** or **Skip setup**. You can reopen the guide from **Help > PaxCue setup**. Startup and rehearsal choices are local to this portable folder. Saved shows keep their own screen profiles. Testing an assigned extended display deliberately shows only a calibration pattern for five seconds. Use the local stage preview if there is no second screen.
+
+## Moving from ProPresenter
+
+Use **Import from ProPresenter** on first launch or **File > Import > From ProPresenter** later. Start from an exported copy. Select files or scan a local folder with subfolders. Review the results before adding anything. Existing titles stay separate. Use Undo for the batch and save your new workspace under a new name.
+
+* Supported inputs include .pro, .proBundle, .proPlaylist and supported legacy ProPresenter 4–6 files. Use exported playlists with media for the most complete transfer. Bundled assets are extracted locally. Loose media links are optional and depend on their source folder. Check any filename matches.
+* Verify order, missing media, chord positions, timings and actions. Some effects and automation need rebuilding. Standalone themes, stage layouts, account data, licensed collections and device or network settings do not migrate. Keep your originals.
+* Scan in batches of up to 1,000 documents, 128 MB of unbundled documents and 5,000 loose media files. Per-format limits still apply. Choose a local subfolder instead of a whole drive. Offline items and filesystem links are skipped.
 
 ## Try the preview
 
@@ -35,8 +47,8 @@ To create a portable ZIP, start in a separate fresh checkout.
 
 ```powershell
 ./Build-Preview.ps1
-Expand-Archive -LiteralPath '.\out\PaxCue-v0.2.1-Preview-win-x64.zip' -DestinationPath '.\out\rehearsal'
-./Test-Preview.ps1 -PackageRoot '.\out\rehearsal\PaxCue v0.2.1 Preview'
+Expand-Archive -LiteralPath '.\out\PaxCue-v0.2.2-Preview-win-x64.zip' -DestinationPath '.\out\rehearsal'
+./Test-Preview.ps1 -PackageRoot '.\out\rehearsal\PaxCue v0.2.2 Preview'
 ```
 
 The full checks add PDF page import. The optional media pass also runs the managed worker protocol tests, generates synthetic frames and PCM samples, and checks actual H.264 and AAC recording. It uses a discard sink for audio output. Process loopback needs a separate explicit check with a disposable desk and no live content. Append `-Media` to the test command for generated silence and color bars, using Python 3. Test only a disposable extraction. The optional chart development tests require additional local synthetic PDFs. They are excluded from this source archive.

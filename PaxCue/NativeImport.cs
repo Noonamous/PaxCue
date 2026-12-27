@@ -216,14 +216,14 @@ public static partial class NativeImport{
  }
  public static ImportResult[] FileRead(string path)=>FileRead(path,null).Songs;
  /// <summary>Reads a presentation, bundle or playlist. Pictures and videos inside an archive are copied to <paramref name="mediaFolder"/>; without one they are only reported.</summary>
- public static NativePackage FileRead(string path,string? mediaFolder){
+ public static NativePackage FileRead(string path,string? mediaFolder,IReadOnlyDictionary<string,string>? links=null){
   var kind=Path.GetExtension(path).ToLowerInvariant();
   if(OldPresentation.Handles(kind))return OldPresentation.Read(path,mediaFolder);
   if(kind is not (".probundle" or ".proplaylist")){
    if(new FileInfo(path).Length>NativeBundle.MaxDocumentBytes)throw new IOException("Native document exceeds limit");
-   return new([ReadSong(File.ReadAllBytes(path),Path.GetFileNameWithoutExtension(path),new NativeMedia(null,null,Path.GetDirectoryName(Path.GetFullPath(path)))).Result],[],[]);
+   return new([ReadSong(File.ReadAllBytes(path),Path.GetFileNameWithoutExtension(path),new NativeMedia(null,null,Path.GetDirectoryName(Path.GetFullPath(path)),links)).Result],[],[]);
   }
-  using var archive=new NativeArchive(path);var media=new NativeMedia(archive,mediaFolder,null);
+  using var archive=new NativeArchive(path);var media=new NativeMedia(archive,mediaFolder,null,links);
   if(kind==".probundle")return new(NativeBundle.Read(archive).Select(d=>ReadSong(d.Bytes,Path.GetFileNameWithoutExtension(d.Name),media).Result).ToArray(),[],[]);
   var data=archive.Items.Where(i=>i.Name.Equals("data",StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();if(data.Length!=1)throw new InvalidDataException("This playlist file has no playlist in it.");
   var songs=new Dictionary<string,Song>(StringComparer.OrdinalIgnoreCase);foreach(var d in NativeBundle.Read(archive,300,500_000_000,true))songs[d.Name]=ReadSong(d.Bytes,Path.GetFileNameWithoutExtension(d.Name),media);

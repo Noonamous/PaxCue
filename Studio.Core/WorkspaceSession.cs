@@ -61,7 +61,10 @@ public sealed record NetworkControl(string Address="",int Port=ShowApiServer.Def
  static bool Fits(string? a)=>a==""||System.Net.IPAddress.TryParse(a,out var ip)&&RemoteScope.AllowedBind(ip);
  public bool Valid=>Port is >=1024 and <=65535&&Fits(Address)&&Fits(Only);
 }
-public sealed record SessionPreferences(int Version=1,bool RestoreLast=false,RecentWorkspace[]? Recent=null,bool Buttons=false,OperatorAccount[]? People=null,string Language="",bool HideChurchTools=false,bool SundayView=false,bool HideMedia=false,bool NextBar=false,BibleStyle? Bible=null,NetworkControl? Network=null,LightingInput? Lighting=null,bool ClassicEditor=false){
+public sealed record SessionPreferences(int Version=1,bool RestoreLast=false,RecentWorkspace[]? Recent=null,bool Buttons=false,OperatorAccount[]? People=null,string Language="",bool HideChurchTools=false,bool SundayView=false,bool HideMedia=false,bool NextBar=false,BibleStyle? Bible=null,NetworkControl? Network=null,LightingInput? Lighting=null,bool ClassicEditor=false,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SetupComplete=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RehearsalStage=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ScreenChoice[]? RehearsalScreens=null){
  public static bool Local(string? path){
   try{return path!=null&&LocalPath.Here(path)&&path.EndsWith(".presenter.json",StringComparison.OrdinalIgnoreCase)&&LocalPath.Fixed(path);}catch{return false;}
  }

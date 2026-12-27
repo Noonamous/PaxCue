@@ -31,7 +31,9 @@ public partial class MainWindow{
   void CloseTests(){foreach(var w in Tests.Values.ToArray())w.Close();Tests.Clear();}
   static string Role(ScreenRole r)=>r==ScreenRole.Audience?"Audience":r==ScreenRole.Stage?"Stage":"Not used";
   string Title(ScreenChoice c)=>c.Name.Trim()!=""?c.Name.Trim():Role(c.Role);
-  void ShowTest(FoundScreen s,Surface picture){
+  void ShowTest(FoundScreen s,Surface picture)=>ShowTest(m,Sheet,Tests,CloseTests,s,picture);
+  internal static void ShowTest(MainWindow m,Window Sheet,Dictionary<string,Window> Tests,Action CloseTests,FoundScreen s,Surface picture){
+   if(s.Primary)throw new InvalidOperationException("Keep the primary display for the operator.");
    if(m.destinations.Values.Contains(s.Device,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("Close the open screens first.");if(Tests.Remove(s.Device,out var old))old.Close();
    var w=new Window{Title="Screen test",Width=640,Height=360,Content=picture,Background=Brushes.Black,Owner=Sheet,ShowActivated=false,ShowInTaskbar=false,Opacity=0};
    if(s.Real is Forms.Screen real){w.WindowStyle=WindowStyle.None;w.ResizeMode=ResizeMode.NoResize;w.WindowStartupLocation=WindowStartupLocation.Manual;SystemDesk.Cover(w,real);}

@@ -13,7 +13,7 @@ namespace PresenterStudio;
 // transport identities and interchange formats keep their existing contracts.
 static class PaxIdentity{
  internal const string Product="PaxCue";
- internal const string Preview="0.2.1  ·  Windows preview";
+ internal const string Preview="0.2.2  ·  Windows preview";
  static BitmapImage FromResource(string name){
   var image=new BitmapImage();
   image.BeginInit();

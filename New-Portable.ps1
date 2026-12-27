@@ -6,7 +6,7 @@ $root=$PSScriptRoot
 $out=Join-Path $root 'out'
 $build=Join-Path $out 'publish'
 $exe=Join-Path $DotnetRoot 'dotnet.exe'
-$package=Join-Path $out 'PaxCue v0.2.1 Preview'
+$package=Join-Path $out 'PaxCue v0.2.2 Preview'
 $target=Join-Path $package 'Release'
 if(Test-Path -LiteralPath $package){throw 'Refusing to reuse a package folder.'}
 New-Item -ItemType Directory -Path $package,$target|Out-Null
@@ -15,7 +15,7 @@ foreach($name in $files){[IO.File]::Copy((Join-Path $build $name),(Join-Path $ta
 foreach($name in 'Launch PaxCue.cmd','QUICK START.txt','RELEASE NOTES.txt','NOTICES.txt','LICENSE'){
  [IO.File]::Copy((Join-Path $root $name),(Join-Path $package $name))
 }
-if((Get-Item "$target\PaxCue.dll").VersionInfo.ProductVersion -ne '0.2.1-preview'){throw 'Preview version does not match.'}
+if((Get-Item "$target\PaxCue.dll").VersionInfo.ProductVersion -ne '0.2.2-preview'){throw 'Preview version does not match.'}
 # Scan the released program for builder-specific paths before creating the archive.
 foreach($item in Get-ChildItem -LiteralPath $target -File){
  $raw=[IO.File]::ReadAllBytes($item.FullName)
@@ -28,6 +28,6 @@ $manifest=foreach($item in Get-ChildItem -LiteralPath $package -Recurse -File |S
  (Get-FileHash -LiteralPath $item.FullName).Hash+'  '+[IO.Path]::GetRelativePath($package,$item.FullName).Replace('\','/')
 }
 $manifest | Set-Content -LiteralPath "$package\SHA256SUMS.txt" -Encoding utf8NoBOM
-$zip=Join-Path $out 'PaxCue-v0.2.1-Preview-win-x64.zip'
+$zip=Join-Path $out 'PaxCue-v0.2.2-Preview-win-x64.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($package,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
 Get-FileHash -LiteralPath $zip |Format-List Hash,Path
