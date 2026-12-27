@@ -2,6 +2,7 @@ PaxCue 0.2.1   /   Scope of rights
 
 Copyright (c) 2026 Shawn Klassen
 Copyright (c) 2026 Presenter Studio contributors
+(PaxCue contributors, under the project's former working name.)
 
 LICENSE applies to original code, documentation and synthetic test examples.
 It does not grant rights to names, vendor content, third-party software,
