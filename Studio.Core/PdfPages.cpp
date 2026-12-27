@@ -52,7 +52,8 @@ static int convert(wchar_t const* source, wchar_t const* destination) {
         reader.ReadBytes(bytes);
         write_new(std::wstring(destination) + L"\\page-" + std::to_wstring(i + 1) + L".png", bytes);
     }
-    std::printf("Pages: %u\n", total);
+    // Flush the redirected page report before WinRT and shared CRT teardown.
+    if (std::printf("Pages: %u\n", total) < 0 || std::fflush(stdout) != 0) return 8;
     return 0;
 }
 int wmain(int argc, wchar_t** argv) {
