@@ -1,0 +1,17 @@
+bin/
+obj/
+*.obj
+*.exe
+*.dll
+*.pdb
+*.user
+*.zip
+out/
+.vs/
+Recovery/
+Preferences/
+ImportedMedia/
+Scripture/
+Team/
+*.presenter.json
+*.partial.*

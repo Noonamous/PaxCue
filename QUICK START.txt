@@ -1,0 +1,36 @@
+PaxCue 0.2.1  /  Windows x64 preview
+
+Evaluate with fictional data and real outputs disabled. Keep your previous
+version and back up shows separately. This build is unsigned. Windows
+SmartScreen may warn or block it. Never disable security settings, bypass
+a warning or use administrator rights. Stop if the source is uncertain,
+the hash differs or your organization blocks the package.
+
+1. Use Windows 11 x64 and the current Microsoft .NET 10 Desktop Runtime
+   (x64) in its standard location. Windows PowerShell 5.1 must be available.
+   https://dotnet.microsoft.com/download/dotnet/10.0
+2. Run Get-FileHash -Algorithm SHA256 on the downloaded ZIP in PowerShell.
+   Compare with the trusted release checksum. Extract the entire ZIP into
+   a new writable local folder. Keep its contents together.
+3. Double-click Launch PaxCue.cmd. The launcher checks the runtime and
+   starts the managed desktop using your installed dotnet.exe. Task Manager
+   can show dotnet. The assembly retains its PresenterStudio filename.
+4. Select Sunday rehearsal. Leave Audience and Stage switches off. Take
+   one slide and use Next. F8 blacks the audience and F8 again restores.
+   F9 clears the slide. F10 stops automation. Verify the on-screen status.
+5. Click Arrange. Add a group, move the visit and remove it using X.
+   File > Save workspace as creates a separate .presenter.json show.
+   Reopen the copy and check the order before any deliberate take.
+
+Local data and rollback
+Preferences, imported content, recovery files and other state can appear
+beside Release. Projects and recordings may be saved elsewhere. Keep local
+storage private. Do not share a used installation, logs, real songs, stage
+notes, credentials or recordings. Remote and capture features may transmit
+content or act on devices when configured. Keep them off during evaluation.
+
+To roll back, close PaxCue and open the previous launcher with a backup of
+the original show. Never merge installation folders. Back up needed local
+data before retiring a test folder. No installer or automatic migration is
+required. A checksum verifies file integrity and cannot prove publisher
+identity. See NOTICES and RELEASE NOTES before use.

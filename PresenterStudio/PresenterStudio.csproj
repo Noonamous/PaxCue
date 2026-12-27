@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <Resource Include="Brand\PaxCue-white.png;Brand\PaxCue-white.ico" />
+    <ProjectReference Include="..\Studio.Core\Studio.Core.csproj" />
+    <None Update="PdfPages.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="MediaEncoder.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="LiveCamera.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ProcessAudio.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="RenderAudio.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <AssemblyTitle>PaxCue</AssemblyTitle>
+    <ApplicationIcon>Brand\PaxCue-white.ico</ApplicationIcon>
+    <Product>PaxCue</Product>
+    <Company>PaxCue</Company>
+    <Title>PaxCue</Title>
+    <Description>PaxCue for Windows · Windows preview</Description>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings><UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

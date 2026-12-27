@@ -1,0 +1,46 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+namespace Studio.Core;
+/// <summary>What a typed request comes to: where it lands, what it changes, or a tool it opens.</summary>
+public sealed record Telling(string Says,Guid[] Cues,Func<Cue,Cue>? Change=null,string? Do=null);
+/// <summary>Reads short everyday requests such as "make the chorus yellow and bigger". A fixed list of words on this computer; nothing is sent anywhere.</summary>
+public static class Tell{
+ public static readonly IReadOnlyDictionary<string,string> Colors=new Dictionary<string,string>{["white"]="#FFFFFF",["black"]="#000000",["yellow"]="#FFD84A",["gold"]="#F2B84B",["orange"]="#F08A2C",["red"]="#E5484D",["dark red"]="#8C2F39",["pink"]="#F48FB1",["purple"]="#9A6BDB",["blue"]="#3E7BFA",["light blue"]="#A7D8F0",["dark blue"]="#14284B",["navy"]="#14284B",["teal"]="#2BA8A0",["green"]="#46A86B",["dark green"]="#1D3B2A",["light green"]="#A6E3B8",["brown"]="#7A5236",["grey"]="#9AA0AA",["gray"]="#9AA0AA",["cream"]="#F9E7C4"};
+ static readonly (string Said,string Do)[] tools=[("undo","undo"),("redo","redo"),("new slide","add"),("add a slide","add"),("add slide","add"),("duplicate","twin"),("copy this slide","twin"),("delete slide","remove"),("remove slide","remove"),("delete this slide","remove"),("remove this slide","remove"),("new words","words"),("add words","words"),("add text","words"),("shape","shape"),("picture","picture"),("photo","picture"),("video","video"),("draw","draw"),("looks","looks"),("themes","looks"),("save","save"),("whole wall","wall"),("zoom out","wall")];
+ public static Telling? Read(string said,Presentation p,Guid cue,IEnumerable<string> fonts,IEnumerable<Theme> looks){
+  var t=" "+Regex.Replace(said.ToLowerInvariant().Replace('’','\''),@"[^\p{L}\p{N}#%.'-]+"," ").Trim().TrimEnd('.')+" ";if(t.Trim().Length<2)return null;bool has(params string[] any)=>any.Any(w=>t.Contains(" "+w+" "));
+  // Where: a named section, the whole song, or this slide.
+  var where=new HashSet<Guid>();var names=new List<string>();foreach(var g in p.Groups){var n=" "+g.Name.ToLowerInvariant()+" ";var kind=" "+Regex.Replace(g.Name.ToLowerInvariant(),@"\s*\d+$","")+" ";bool exact=t.Contains(n);
+   if(exact||t.Contains(kind)&&!p.Groups.Any(o=>o.Id!=g.Id&&t.Contains(" "+o.Name.ToLowerInvariant()+" ")&&o.Name.ToLowerInvariant().StartsWith(kind.Trim()))||t.Contains(kind.TrimEnd()+"s ")&&kind.Trim().Length>2){where.UnionWith(g.CueIds);names.Add(g.Name);t=exact?t.Replace(n," "):t;}}
+  string place;if(has("whole song","every slide","all slides","everywhere","everything","entire song","all of it")){where=WallEdits.Within(p,cue,WallReach.Song);place="Whole song";}else if(names.Count>0)place=string.Join(", ",names.Distinct());else if(has("this section","this part","section")){where=WallEdits.Within(p,cue,WallReach.Section);place="This section";}else{where=[cue];place="This slide";}
+  var says=new List<string>();var text=new List<Func<Element,Element>>();var slide=new List<Func<Cue,Cue>>();
+  Decoration deco(Element e)=>e.Decoration??new();void words(string say,Func<Element,Element> f){says.Add(say);text.Add(f);}
+  // A look by name, before colors, because a name may hold a color.
+  foreach(var look in looks.OrderByDescending(l=>l.Name.Length))if(look.Name.Length>3&&t.Contains(" "+look.Name.ToLowerInvariant()+" ")){says.Add(look.Name);slide.Add(c=>c with{Visual=ThemeLayouts.Apply(c.Visual,look)});t=t.Replace(" "+look.Name.ToLowerInvariant()+" "," ");break;}
+  // A font by name.
+  foreach(var f in fonts.OrderByDescending(f=>f.Length))if(f.Length>3&&t.Contains(" "+f.ToLowerInvariant()+" ")&&!Colors.ContainsKey(f.ToLowerInvariant())){words(f,e=>e with{Font=f});t=t.Replace(" "+f.ToLowerInvariant()+" "," ");break;}
+  // Colors, each for the thing named beside it.
+  var found=Regex.Matches(t,@"(?<= )(#[0-9a-f]{6}|(?:dark |light )?[a-z]+)(?= )").Cast<Match>().ToList();foreach(Match m in Regex.Matches(t,@"(?<= )[a-z]+(?= )"))if(!found.Any(x=>x.Index<=m.Index&&x.Index+x.Length>=m.Index+m.Length))found.Add(m);int until=-1;
+  foreach(var m in found.OrderBy(m=>m.Index).ThenByDescending(m=>m.Length)){
+   if(m.Index<until)continue;var hex=m.Value[0]=='#'?m.Value.ToUpperInvariant():Colors.GetValueOrDefault(m.Value);if(hex==null)continue;until=m.Index+m.Length;var next=t[(m.Index+m.Length)..].Trim().Split(' ')[0];var prior=t[..m.Index].Trim().Split(' ')[^1];
+   string part(string w)=>w is "background" or "backdrop" or "backgrounds" or "behind"?"back":w is "shadow" or "shadows"?"shadow":w is "outline" or "edge" or "border"?"outline":w is "words" or "text" or "letters" or "lyrics"?"words":"";var on=part(next);if(on=="")on=part(prior);
+   if(on=="back"){says.Add("background "+m.Value);slide.Add(c=>SlidePicture.Clear(c) with{Visual=c.Visual with{Background=hex,BackgroundEffect=null}});}else if(on=="shadow")words("shadow "+m.Value,e=>e with{Decoration=deco(e) with{ShadowColor=hex,ShadowX=4,ShadowY=6,ShadowSoftness=8}});else if(on=="outline")words("outline "+m.Value,e=>e with{Decoration=deco(e) with{OutlineColor=hex,OutlineWidth=Math.Max(4,deco(e).OutlineWidth)}});
+   else words(m.Value,e=>e with{Color=hex,GradientEnd=null,TextStyles=Bare(e.TextStyles)});
+  }
+  if(Regex.Match(t,@" (?:size|to) (\d{1,3})(?: |pt )") is{Success:true} s&&int.Parse(s.Groups[1].Value) is var size and >=10 and <=500)words("size "+size,e=>e with{Size=size});
+  else if(has("bigger","larger","grow","bigger please")){double by=has("much","way","lot")?1.4:has("bit","little","slightly")?1.08:1.18;words("bigger",e=>e with{Size=Math.Clamp(Math.Round(e.Size*by),10,500)});}else if(has("smaller","shrink")){double by=has("much","way","lot")?1.4:has("bit","little","slightly")?1.08:1.18;words("smaller",e=>e with{Size=Math.Clamp(Math.Round(e.Size/by),10,500)});}
+  if(has("not bold","no bold","thin","lighter weight"))words("not bold",e=>e with{Bold=false});else if(has("bold","bolder","heavier"))words("bold",e=>e with{Bold=true});if(has("not italic","no italic"))words("not italic",e=>e with{Italic=false});else if(has("italic","italics","slanted"))words("italic",e=>e with{Italic=true});
+  if(has("no underline"))words("no underline",e=>e with{Decoration=deco(e) with{Underline=false}});else if(has("underline","underlined"))words("underlined",e=>e with{Decoration=deco(e) with{Underline=true}});
+  if(has("capitals","caps","uppercase","all caps"))words("capitals",e=>e with{Decoration=deco(e) with{Case="CAPITALS"}});else if(has("as typed","no caps","normal case"))words("as typed",e=>e with{Decoration=deco(e) with{Case=null}});
+  if(has("left"))words("left",e=>e with{Align="Left"});else if(has("right"))words("right",e=>e with{Align="Right"});else if(has("center","centre","centered","centred","middle"))words("centered",e=>e with{Align="Center",Decoration=deco(e) with{Vertical="Center"}});if(has("top"))words("top",e=>e with{Decoration=deco(e) with{Vertical="Top"}});else if(has("bottom"))words("bottom",e=>e with{Decoration=deco(e) with{Vertical="Bottom"}});
+  if(has("no shadow","without shadow"))words("no shadow",e=>e with{Decoration=deco(e) with{ShadowColor=null}});else if(has("shadow","shadows")&&!says.Any(x=>x.StartsWith("shadow ")))words("shadow",e=>e with{Decoration=deco(e) with{ShadowColor="#A0000000",ShadowX=4,ShadowY=6,ShadowSoftness=10}});
+  if(has("no outline","without outline"))words("no outline",e=>e with{Decoration=deco(e) with{OutlineColor=null,OutlineWidth=0}});else if(has("outline","outlined")&&!says.Any(x=>x.StartsWith("outline ")))words("outline",e=>e with{Decoration=deco(e) with{OutlineColor="#000000",OutlineWidth=5}});
+  if(has("more space","looser","spread out","airy"))words("more line space",e=>e with{Decoration=deco(e) with{LineSpacing=Math.Clamp((deco(e).LineSpacing>0?deco(e).LineSpacing:1.2)+.2,.6,3)}});else if(has("tighter","less space","closer"))words("less line space",e=>e with{Decoration=deco(e) with{LineSpacing=Math.Clamp((deco(e).LineSpacing>0?deco(e).LineSpacing:1.2)-.15,.6,3)}});
+  if(Regex.Match(t,@" (\d{1,3}) ?% ") is{Success:true} see&&int.Parse(see.Groups[1].Value) is var pct and <=100)words(pct+"% see-through",e=>e with{Opacity=1-pct/100d});else if(has("see-through","see through","transparent","faint"))words("half see-through",e=>e with{Opacity=.5});else if(has("solid"))words("solid",e=>e with{Opacity=1});
+  if(has("no animation","no movement","still"))words("no animation",e=>e with{Animation="None"});else if(Motions.Names.Skip(1).OrderByDescending(n=>n.Length).FirstOrDefault(n=>t.Contains(" "+n.ToLowerInvariant()+" ")) is string move)words(move.ToLowerInvariant(),e=>e with{Animation=move});
+  if(says.Count==0){var tool=tools.FirstOrDefault(x=>has(x.Said));return tool.Do==null?null:new(tool.Said[..1].ToUpperInvariant()+tool.Said[1..],[cue],Do:tool.Do);}
+  Cue change(Cue c){foreach(var x in slide)c=x(c);return text.Count==0?c:c with{Visual=c.Visual with{Elements=c.Visual.Elements.Select(e=>WallEdits.Words(e)?text.Aggregate(e,(a,x)=>x(a)):e).ToArray()}};}
+  return new(place+": "+string.Join(", ",says),p.Cues.Where(c=>where.Contains(c.Id)).Select(c=>c.Id).ToArray(),change);
+ }
+ static TextStyleSpan[]? Bare(TextStyleSpan[]? s){if(s==null)return null;var left=RichText.Compact(s.Select(x=>x with{Style=x.Style with{Color=null}}));return left.Length==0?null:left;}
+}

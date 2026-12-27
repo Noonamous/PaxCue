@@ -1,0 +1,27 @@
+PaxCue 0.2.1  /  Windows x64 preview
+
+Arrange opens a group row above the named order in Show. Drag groups to
+insert, including repeats. Drag visits to move them. Hover or focus for X.
+Choose Master for source order. The adjacent menu offers New, Duplicate
+and Rename. Duplicate first to preserve an unshared named order. Shared
+service orders copy on edit. Library and smart playlist views are read-only
+in the strip. An empty order keeps the song and its source slides.
+
+Removing a live visit holds the audience and stage snapshot. Next and
+Previous use the edited service order around the removed visit. The
+operator Next pane follows the draft. Verify changes before rearming
+automation. Save a new workspace copy to keep the edits.
+
+Windows packaging uses your installed .NET 10 Desktop Runtime. No Microsoft
+executable host, runtime installer, external plugins, font collection,
+commercial Scripture or worship media is bundled.
+
+Evaluation limits
+Unsigned preview. No clean-machine or physical venue certification.
+Test locally on disposable data. Actual projectors, extended displays,
+touchscreens, hardware audio, cameras, lighting, MIDI, NDI, network control,
+streaming, capture and long-duration operation need separate validation.
+Import coverage varies with source format and version. Check every slide.
+Do not use an imported file as the only surviving copy of a project.
+Optional external tools and codecs are separate. macOS is outside this
+release. See QUICK START for prerequisites, privacy and rollback.

@@ -1,0 +1,46 @@
+PaxCue 0.2.1   /   Scope of rights
+
+Copyright (c) 2026 Shawn Klassen
+Copyright (c) 2026 Presenter Studio contributors
+
+LICENSE applies to original code, documentation and synthetic test examples.
+It does not grant rights to names, vendor content, third-party software,
+fonts, assets supplied by users or trademarks. The PaxCue name, dove and
+wordmark, including PresenterStudio/Brand and equivalent inline icon paths,
+are project identity materials excluded from the MIT code grant. Obtain
+permission for reuse. No trademark registration or clearance is asserted.
+
+Windows and .NET
+PaxCue uses the separately installed Microsoft .NET 10 Desktop Runtime,
+Windows PowerShell, Windows system fonts (including Segoe Fluent Icons
+and Segoe MDL2 Assets), WPF, WinRT, Media Foundation, WinMM and Windows
+device APIs. No font software or Microsoft runtime installer is included.
+The managed assembly runs under the installed dotnet host. No dotnet
+apphost or runtime is part of this distribution.
+https://dotnet.microsoft.com/download/dotnet/10.0
+https://learn.microsoft.com/en-us/typography/fonts/font-faq
+
+Native components
+PdfPages uses Windows.Data.Pdf and Windows.Graphics.Imaging through
+C++/WinRT. LiveCamera, MediaEncoder, ProcessAudio and RenderAudio use
+Windows camera, media and audio interfaces. The C++ sources are part
+of this project. Compiled helpers can contain Microsoft runtime and SDK
+code. The supplied scripts target MSVC /MT. Compilation and redistribution
+are subject to the applicable toolchain and Windows SDK terms, separate
+from LICENSE. Confirm build entitlement, static linkage, distribution
+terms and required notices for the specific build before redistribution.
+https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/
+https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files/
+https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library
+Windows SDK terms ship under Windows Kits/10/Licenses/<version>.
+
+Optional integrations
+FFmpeg and FFprobe are optional external tools. No FFmpeg build is
+provided. Codec rights and notices depend on the actual installation.
+The NDI runtime is separate. NDI is a registered trademark of Vizrt NDI AB.
+Names of file formats and services such as ProPresenter, PowerPoint,
+Planning Center and SongSelect describe compatibility targets only.
+Marks remain with their owners. No vendor endorsement is implied.
+Use only files, texts, translations and media you have permission to use.
+The program does not grant performance, streaming or publication rights.
