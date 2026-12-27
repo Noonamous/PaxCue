@@ -12,5 +12,5 @@ $env:LIB = "$($vc.FullName)\lib\x64;$lib\ucrt\x64;$lib\um\x64"
 $compiler = Join-Path $vc.FullName 'bin\Hostx64\x64\cl.exe'
 $source = Join-Path $PSScriptRoot 'Studio.Core\MediaEncoder.cpp'
 $obj = Join-Path $PSScriptRoot 'PresenterStudio\MediaEncoder.obj'
-& $compiler /nologo /O2 /MT /EHsc /std:c++17 $source "/Fo$obj" "/Fe$Destination" /link mfplat.lib mfreadwrite.lib mfuuid.lib ole32.lib
+& $compiler /nologo /O2 /MD /EHsc /std:c++17 $source "/Fo$obj" "/Fe$Destination" /link mfplat.lib mfreadwrite.lib mfuuid.lib ole32.lib
 if ($LASTEXITCODE -ne 0) { throw "Media encoder compile failed with $LASTEXITCODE" }

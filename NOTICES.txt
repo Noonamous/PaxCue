@@ -24,11 +24,32 @@ Native components
 PdfPages uses Windows.Data.Pdf and Windows.Graphics.Imaging through
 C++/WinRT. LiveCamera, MediaEncoder, ProcessAudio and RenderAudio use
 Windows camera, media and audio interfaces. The C++ sources are part
-of this project. Compiled helpers can contain Microsoft runtime and SDK
-code. The supplied scripts target MSVC /MT. Compilation and redistribution
-are subject to the applicable toolchain and Windows SDK terms, separate
-from LICENSE. Confirm build entitlement, static linkage, distribution
-terms and required notices for the specific build before redistribution.
+of this project. The full build uses MSVC v143 /MD with a separately
+installed Microsoft Visual C++ v14 x64 Redistributable. The ZIP contains
+no VC runtime DLLs, SDK tools or standalone link libraries.
+
+Conditions for prebuilt Windows helpers
+External end users and distributors must agree before receiving these
+binaries. If you do not agree, use the original source distribution only.
+These terms protect only Microsoft proprietary material incorporated in
+the helpers. The original MIT code and separately licensed open components
+retain their own licenses.
+
+Protect that material at least as strictly as required under the Microsoft
+Windows SDK license for 10.0.26100.0, including sections 1, 2 and scope
+of license, and applicable Microsoft Visual Studio 2022 distribution terms.
+Use it only as integrated in PaxCue on Windows. Do not separate, modify,
+extract, circumvent technical limits, reverse engineer or disassemble it
+except where applicable law expressly allows. Preserve notices. Do not
+claim Microsoft endorsement, sublicense Microsoft material under an open
+source license, or use it maliciously, deceptively or unlawfully. Comply
+with export restrictions. No onward distribution of Microsoft material
+under this grant. Obtain independent rights before distributing builds.
+These conditions do not restrict rights granted directly by Microsoft.
+Build and distribution rights depend on your own applicable licenses.
+Windows SDK terms ship in Windows Kits/10/Licenses/10.0.26100.0/sdk_license.rtf.
+https://learn.microsoft.com/en-us/legal/windows-sdk/redist
+https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/
 https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/
 https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
 https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files/
@@ -44,3 +65,37 @@ Planning Center and SongSelect describe compatibility targets only.
 Marks remain with their owners. No vendor endorsement is implied.
 Use only files, texts, translations and media you have permission to use.
 The program does not grant performance, streaming or publication rights.
+
+Video codecs are supplied separately by the platform or installed tools.
+No AVC, VC-1 or other patent license is granted by this project. Check
+rights separately for public, commercial, streaming or recording uses.
+
+Microsoft C++ Standard Library headers
+Copyright (c) Microsoft Corporation.
+Apache-2.0 WITH LLVM-exception (including the compiled object exception)
+https://github.com/microsoft/STL/blob/main/LICENSE.txt
+
+C++ for the Windows Runtime (cppwinrt)
+
+Copyright (c) Microsoft Corporation
+All rights reserved. 
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

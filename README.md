@@ -4,7 +4,9 @@ PaxCue is a Windows x64 presentation desk for rehearsing a service, arranging sl
 
 ## Try the preview
 
-If a Windows package accompanies the source, follow [Quick start](QUICK%20START.txt). Use a new, writable folder, a standard account and the latest supported [Microsoft .NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/download/dotnet/10.0). The Windows package is unsigned. Check the release checksum. Respect SmartScreen and organization policy. Do not weaken Windows protection to run it.
+StageChart reads chord charts from PDFs with selectable text. Check section breaks and chord alignment before changing key or capo. Import PDF pages separately to preserve page appearance. Scans have no automatic chord recognition.
+
+Full builds also need the [Microsoft Visual C++ v14 Redistributable for x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) version 14.44.35207 or newer. Read the [binary conditions](NOTICES.txt) before obtaining or using a prebuilt package. Follow [Quick start](QUICK%20START.txt). Use a new, writable folder, a standard account and the latest supported [Microsoft .NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/download/dotnet/10.0). The Windows package is unsigned. Check the release checksum. Respect SmartScreen and organization policy. Do not weaken Windows protection to run it.
 
 1. Open `Launch PaxCue.cmd`. Leave Audience and Stage outputs off.
 2. Choose the fictional rehearsal under Service order. Toggle **Arrange** above the grid.

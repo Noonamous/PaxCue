@@ -12,6 +12,10 @@ Previous use the edited service order around the removed visit. The
 operator Next pane follows the draft. Verify changes before rearming
 automation. Save a new workspace copy to keep the edits.
 
+StageChart imports selectable chord-chart text from PDFs. Verify chords
+and line breaks. Page import renders pages and does not perform OCR.
+Install Microsoft Visual C++ v14 Redistributable x64 separately for the
+five native helpers. See NOTICES.txt for binary conditions.
 Windows packaging uses your installed .NET 10 Desktop Runtime. No Microsoft
 executable host, runtime installer, external plugins, font collection,
 commercial Scripture or worship media is bundled.

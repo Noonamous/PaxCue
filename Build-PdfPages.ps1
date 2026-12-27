@@ -13,6 +13,6 @@ $objects=Join-Path $PSScriptRoot 'PresenterStudio\obj'
 $Destination=[IO.Path]::GetFullPath($Destination)
 Push-Location -LiteralPath $PSScriptRoot
 try {
-& $compiler /nologo /O2 /MT /EHsc /std:c++20 /permissive- /utf-8 /bigobj 'Studio.Core\PdfPages.cpp' "/Fo$objects\PdfPages.obj" "/Fe$Destination" /link windowsapp.lib /DYNAMICBASE /NXCOMPAT
+& $compiler /nologo /O2 /MD /EHsc /std:c++20 /permissive- /utf-8 /bigobj 'Studio.Core\PdfPages.cpp' "/Fo$objects\PdfPages.obj" "/Fe$Destination" /link windowsapp.lib /DYNAMICBASE /NXCOMPAT
 if($LASTEXITCODE-ne 0){throw "PDF page helper build failed: $LASTEXITCODE"}
 }finally{Pop-Location}
