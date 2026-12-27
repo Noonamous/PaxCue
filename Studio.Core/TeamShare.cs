@@ -20,7 +20,7 @@ public static class TeamShare{
  static string Ics(string s)=>s.Replace("\\","\\\\").Replace(";","\\;").Replace(",","\\,").Replace("\r","").Replace("\n","\\n");
  static void Fold(StringBuilder b,string line){int used=0;foreach(var r in line.EnumerateRunes()){int n=r.Utf8SequenceLength;if(used+n>73){b.Append("\r\n ");used=1;}b.Append(r.ToString());used+=n;}b.Append("\r\n");}
  public static string Calendar(TeamFile f,IEnumerable<DatedService> services,Guid person,DateTime stampUtc){
-  var b=new StringBuilder();void w(string s)=>Fold(b,s);w("BEGIN:VCALENDAR");w("VERSION:2.0");w("PRODID:-//Presenter Studio//Team//EN");w("METHOD:PUBLISH");
+  var b=new StringBuilder();void w(string s)=>Fold(b,s);w("BEGIN:VCALENDAR");w("VERSION:2.0");w("PRODID:-//PaxCue//Team//EN");w("METHOD:PUBLISH");
   foreach(var s in services)foreach(var t in Mine(f,s,person)){var roles=string.Join(", ",s.People.Where(a=>a.Person==person&&a.Status!=ReplyStatus.Declined).Select(a=>TeamPlanner.Position(f,a.Position).Position.Name));w("BEGIN:VEVENT");w($"UID:{t.Id:N}-{person:N}@presenter-studio");w($"DTSTAMP:{stampUtc:yyyyMMdd'T'HHmmss'Z'}");w($"DTSTART:{t.Starts:yyyyMMdd'T'HHmmss}");w($"DTEND:{t.Ends:yyyyMMdd'T'HHmmss}");w("SUMMARY:"+Ics($"{t.Name}: {s.Name}"));w("DESCRIPTION:"+Ics("Serving: "+roles));w("END:VEVENT");}
   w("END:VCALENDAR");return b.ToString();
  }

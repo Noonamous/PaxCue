@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Build WPF and core from SDK packs
+      - name: Build PaxCue and Studio.Core from SDK packs
         shell: pwsh
         run: ./Build-Preview.ps1 -ManagedOnly -DotnetRoot (Split-Path (Get-Command dotnet.exe).Source)
       - name: Exercise local save, blackout, restart and recovery

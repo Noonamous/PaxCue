@@ -6,7 +6,7 @@ Copyright (c) 2026 Presenter Studio contributors
 LICENSE applies to original code, documentation and synthetic test examples.
 It does not grant rights to names, vendor content, third-party software,
 fonts, assets supplied by users or trademarks. The PaxCue name, dove and
-wordmark, including PresenterStudio/Brand and equivalent inline icon paths,
+wordmark, including PaxCue/Brand and equivalent inline icon paths,
 are project identity materials excluded from the MIT code grant. Obtain
 permission for reuse. No trademark registration or clearance is asserted.
 

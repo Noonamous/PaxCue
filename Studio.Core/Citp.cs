@@ -21,7 +21,7 @@ public sealed class CitpServer:IDisposable{
  public static byte[] Message(string kind,byte[] body)=>Wrap("MSEX",new Out().U8(1).U8(0).Raw(Encoding.ASCII.GetBytes(kind)).Raw(body).Done());
  public static byte[] Location(int port,string name)=>Wrap("PINF",new Out().Raw("PLoc"u8.ToArray()).U16(port).Text("MediaServer").Text(name).Text("Running").Done());
  async Task Serve(NetworkStream s){
-  await s.WriteAsync(Message("SInf",new Out().Wide("Presenter Studio").U8(1).U8(0).U8(1).Text("").Done()),stop.Token);
+  await s.WriteAsync(Message("SInf",new Out().Wide("PaxCue").U8(1).U8(0).U8(1).Text("").Done()),stop.Token);
   while(true){
    var head=new byte[20];await s.ReadExactlyAsync(head,stop.Token);uint size=BitConverter.ToUInt32(head,8);if(Encoding.ASCII.GetString(head,0,4)!="CITP"||size is <20 or >65536)return;var rest=new byte[size-20];await s.ReadExactlyAsync(rest,stop.Token);if(Encoding.ASCII.GetString(head,16,4)!="MSEX"||rest.Length<6)continue;
    var kind=Encoding.ASCII.GetString(rest,2,4);if(rest[0]!=1||rest[1]!=0)continue;var b=rest[6..];foreach(var reply in await Answer(kind,b))await s.WriteAsync(reply,stop.Token);

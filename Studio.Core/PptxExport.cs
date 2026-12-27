@@ -128,7 +128,7 @@ public static class PptxExport{
   var scheme=X(A+"clrScheme",At("name","Studio"));foreach(var (name,hex) in new[]{("dk1","000000"),("lt1","FFFFFF"),("dk2","142033"),("lt2","E2E8F0"),("accent1","4272A5"),("accent2","D19B43"),("accent3","25A297"),("accent4","A8508E"),("accent5","3972BD"),("accent6","8FACC9"),("hlink","2683C6"),("folHlink","954F72")})scheme.Add(X(A+name,X(A+"srgbClr",At("val",hex))));
   XElement Font(string name)=>X(A+name,X(A+"latin",At("typeface","Segoe UI")),X(A+"ea",At("typeface","")),X(A+"cs",At("typeface","")));
   XElement ThemeFill()=>X(A+"solidFill",X(A+"schemeClr",At("val","phClr")));
-  xml("ppt/theme/theme1.xml",X(A+"theme",At("name","Presenter Studio"),X(A+"themeElements",scheme,X(A+"fontScheme",At("name","Studio"),Font("majorFont"),Font("minorFont")),X(A+"fmtScheme",At("name","Studio"),X(A+"fillStyleLst",ThemeFill(),ThemeFill(),ThemeFill()),X(A+"lnStyleLst",Enumerable.Range(1,3).Select(n=>X(A+"ln",At("w",n*12700),ThemeFill(),X(A+"prstDash",At("val","solid"))))),X(A+"effectStyleLst",Enumerable.Range(1,3).Select(n=>X(A+"effectStyle",X(A+"effectLst")))),X(A+"bgFillStyleLst",ThemeFill(),ThemeFill(),ThemeFill())))));
+  xml("ppt/theme/theme1.xml",X(A+"theme",At("name","PaxCue"),X(A+"themeElements",scheme,X(A+"fontScheme",At("name","Studio"),Font("majorFont"),Font("minorFont")),X(A+"fmtScheme",At("name","Studio"),X(A+"fillStyleLst",ThemeFill(),ThemeFill(),ThemeFill()),X(A+"lnStyleLst",Enumerable.Range(1,3).Select(n=>X(A+"ln",At("w",n*12700),ThemeFill(),X(A+"prstDash",At("val","solid"))))),X(A+"effectStyleLst",Enumerable.Range(1,3).Select(n=>X(A+"effectStyle",X(A+"effectLst")))),X(A+"bgFillStyleLst",ThemeFill(),ThemeFill(),ThemeFill())))));
   xml("[Content_Types].xml",types);return warnings.ToArray();
  }
 }

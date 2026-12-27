@@ -99,7 +99,7 @@ public partial class MainWindow{
   var panel=new StackPanel{Margin=new Thickness(20)};var w=Dialog("NDI",panel,620,620);var problem=verify?T("NDI devices are disabled during verification."):NdiRuntime.Problem();
   if(problem!=null)panel.Children.Add(Note(problem));
   panel.Children.Add(Heading("Send a screen over NDI"));var routes=CaptureChoices();
-  var route=new ComboBox{ItemsSource=routes,ItemTemplate=NamedTemplate("Name"),SelectedIndex=0};panel.Children.Add(route);panel.Children.Add(Label("Name other computers will see"));var name=new TextBox{Text="Presenter Studio",MaxLength=60};panel.Children.Add(name);var sound=new CheckBox{Content="Include Presenter Studio's sound",Foreground=TextMain,Margin=new Thickness(0,8,0,8)};panel.Children.Add(sound);
+  var route=new ComboBox{ItemsSource=routes,ItemTemplate=NamedTemplate("Name"),SelectedIndex=0};panel.Children.Add(route);panel.Children.Add(Label("Name other computers will see"));var name=new TextBox{Text="PaxCue",MaxLength=60};panel.Children.Add(name);var sound=new CheckBox{Content="Include PaxCue's sound",Foreground=TextMain,Margin=new Thickness(0,8,0,8)};panel.Children.Add(sound);
   var status=Note(ndiStatus);var send=new WrapPanel();panel.Children.Add(send);send.Children.Add(Primary(Btn("Start sending",()=>{if(string.IsNullOrWhiteSpace(name.Text))throw new InvalidDataException("Enter a name.");StartNdi((CaptureChoice)route.SelectedItem,name.Text.Trim(),sound.IsChecked==true);status.Text=ndiStatus;})));send.Children.Add(Btn("Stop sending",()=>{StopNdi();status.Text=ndiStatus;}));panel.Children.Add(status);
   panel.Children.Add(Heading("Receive an NDI source"));
   var session=new VideoPreviewSession(this,VideoSource.Ndi);

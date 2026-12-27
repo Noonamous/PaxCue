@@ -11,12 +11,12 @@ $package=Join-Path $out 'PaxCue v0.2.1 Preview'
 $target=Join-Path $package 'Release'
 if(Test-Path -LiteralPath $package){throw 'Refusing to reuse a package folder.'}
 New-Item -ItemType Directory -Path $package,$target|Out-Null
-$files=@('PresenterStudio.dll','Studio.Core.dll','PresenterStudio.deps.json','PresenterStudio.runtimeconfig.json')+@($helpers|ForEach-Object {"$_.exe"})
+$files=@('PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json')+@($helpers|ForEach-Object {"$_.exe"})
 foreach($name in $files){[IO.File]::Copy((Join-Path $build $name),(Join-Path $target $name))}
 foreach($name in 'Launch PaxCue.cmd','QUICK START.txt','RELEASE NOTES.txt','NOTICES.txt','LICENSE'){
  [IO.File]::Copy((Join-Path $root $name),(Join-Path $package $name))
 }
-if((Get-Item "$target\PresenterStudio.dll").VersionInfo.ProductVersion -ne '0.2.1-preview'){throw 'Preview version does not match.'}
+if((Get-Item "$target\PaxCue.dll").VersionInfo.ProductVersion -ne '0.2.1-preview'){throw 'Preview version does not match.'}
 # Scan the released program for builder-specific paths before creating the archive.
 foreach($item in Get-ChildItem -LiteralPath $target -File){
  $raw=[IO.File]::ReadAllBytes($item.FullName)

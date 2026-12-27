@@ -72,7 +72,7 @@ static class CoreMidi{
    }catch{x.Dispose();throw;}
   }
   public static Link To(uint destination){var x=new Link{target=destination};try{x.Open();Need(With("Output",n=>MIDIOutputPortCreate(x.client,n,out x.port)),"MIDI output could not open");return x;}catch{x.Dispose();throw;}}
-  void Open()=>Need(With("Presenter Studio",n=>MIDIClientCreate(n,0,0,out client)),"MIDI is not available");
+  void Open()=>Need(With("PaxCue",n=>MIDIClientCreate(n,0,0,out client)),"MIDI is not available");
   public void Send(uint message){lock(gate)if(client!=0)MIDISend(port,target,MidiPackets.One(message));}
   public void Dispose(){lock(gate)if(client!=0){MIDIClientDispose(client);client=0;}GC.KeepAlive(read);}
  }

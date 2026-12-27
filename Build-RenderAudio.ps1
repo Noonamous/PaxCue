@@ -1,4 +1,4 @@
-param([string]$Destination = (Join-Path $PSScriptRoot 'PresenterStudio\RenderAudio.exe'))
+param([string]$Destination = (Join-Path $PSScriptRoot 'PaxCue\RenderAudio.exe'))
 $ErrorActionPreference='Stop'
 $vswhere='C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe';if(!(Test-Path -LiteralPath $vswhere)){throw 'Visual Studio C++ Build Tools required'}
 $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -7,5 +7,5 @@ $sdkBase='C:\Program Files (x86)\Windows Kits\10';$sdk=Get-ChildItem -LiteralPat
 $env:INCLUDE="$($vc.FullName)\include;$($sdk.FullName)\ucrt;$($sdk.FullName)\shared;$($sdk.FullName)\um;$($sdk.FullName)\winrt"
 $lib=Join-Path $sdkBase ('Lib\'+$sdk.Name);$env:LIB="$($vc.FullName)\lib\x64;$lib\ucrt\x64;$lib\um\x64"
 $compiler=Join-Path $vc.FullName 'bin\Hostx64\x64\cl.exe'
-& $compiler /nologo /O2 /MD /EHsc /std:c++17 (Join-Path $PSScriptRoot 'Studio.Core\RenderAudio.cpp') "/Fo$PSScriptRoot\PresenterStudio\RenderAudio.obj" "/Fe$Destination" /link mmdevapi.lib ole32.lib propsys.lib uuid.lib
+& $compiler /nologo /O2 /MD /EHsc /std:c++17 (Join-Path $PSScriptRoot 'Studio.Core\RenderAudio.cpp') "/Fo$PSScriptRoot\PaxCue\RenderAudio.obj" "/Fe$Destination" /link mmdevapi.lib ole32.lib propsys.lib uuid.lib
 if($LASTEXITCODE-ne 0){throw "Render audio helper build failed: $LASTEXITCODE"}

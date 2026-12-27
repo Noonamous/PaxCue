@@ -8,8 +8,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Studio.Core;
 namespace PresenterStudio;
-// dotnet PresenterStudio.dll --verify --alive            the look, at rest
-// dotnet PresenterStudio.dll --verify --alive --motion   the same with movement on, and what it costs
+// dotnet PaxCue.dll --verify --alive            the look, at rest
+// dotnet PaxCue.dll --verify --alive --motion   the same with movement on, and what it costs
 public partial class MainWindow{
  void SaveWhole(string name,Window? w=null,double scale=1){
   w??=this;var root=(FrameworkElement)VisualTreeHelper.GetChild(w,0);w.UpdateLayout();

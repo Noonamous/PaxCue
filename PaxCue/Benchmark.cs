@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Studio.Core;
 namespace PresenterStudio;
-// Repeatable synthetic timing run: dotnet PresenterStudio.dll --verify --bench
+// Repeatable synthetic timing run: dotnet PaxCue.dll --verify --bench
 // Uses generated songs only, a hidden window and no output, device or operator file.
 public partial class MainWindow{
  static Workspace BenchShow(int songs,int cuesPerSong){

@@ -11,7 +11,7 @@ if($ManagedOnly){
  $root=Join-Path $PSScriptRoot ('out\test-'+[guid]::NewGuid().ToString('N'))
  New-Item -ItemType Directory -Path "$root\Release"|Out-Null
  Copy-Item -LiteralPath "$PSScriptRoot\Launch PaxCue.cmd" -Destination $root
- foreach($file in 'PresenterStudio.dll','Studio.Core.dll','PresenterStudio.deps.json','PresenterStudio.runtimeconfig.json'){
+ foreach($file in 'PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json'){
   Copy-Item -LiteralPath "$PSScriptRoot\out\publish\$file" -Destination "$root\Release"
  }
 }else{

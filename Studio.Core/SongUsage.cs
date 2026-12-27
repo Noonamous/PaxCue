@@ -11,7 +11,7 @@ public static class SongUsage{
 }
 public static class MediaCleanup{
  public sealed record Unused(string Path,long Bytes);
- /// <summary>Files Presenter Studio copied in itself that none of these workspaces mention. Files elsewhere are never listed.</summary>
+ /// <summary>Files PaxCue copied in itself that none of these workspaces mention. Files elsewhere are never listed.</summary>
  public static Unused[] Find(string folder,IEnumerable<string> workspaceTexts){
   if(!Directory.Exists(folder))return [];var used=string.Join("\n",workspaceTexts);folder=Path.GetFullPath(folder);
   return Directory.EnumerateFiles(folder,"*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint|FileAttributes.System}).Take(50_000).Where(f=>{var tail=Path.GetRelativePath(folder,f);var json=JsonSerializer.Serialize(tail).Trim('"');return !used.Contains(json,StringComparison.OrdinalIgnoreCase)&&!used.Contains(tail.Replace('\\','/'),StringComparison.OrdinalIgnoreCase);}).Select(f=>new Unused(f,new FileInfo(f).Length)).OrderByDescending(f=>f.Bytes).ToArray();

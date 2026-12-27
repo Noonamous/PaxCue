@@ -1,4 +1,4 @@
-// Explicit Presenter Studio process-only audio loopback.
+// Explicit PaxCue process-only audio loopback.
 // Never captures other programs, system-wide audio, or a physical microphone.
 // SPDX-License-Identifier: MIT
 #define WIN32_LEAN_AND_MEAN
@@ -32,7 +32,7 @@ static DWORD presenterParent(){
  DWORD parent=0;bool named=false;HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);if(snap==INVALID_HANDLE_VALUE)return 0;
  PROCESSENTRY32W item{};item.dwSize=sizeof(item);
  if(Process32FirstW(snap,&item))do{if(item.th32ProcessID==GetCurrentProcessId()){parent=item.th32ParentProcessID;break;}}while(Process32NextW(snap,&item));
- if(parent&&Process32FirstW(snap,&item))do{if(item.th32ProcessID==parent){named=_wcsicmp(item.szExeFile,L"PresenterStudio.exe")==0;break;}}while(Process32NextW(snap,&item));
+ if(parent&&Process32FirstW(snap,&item))do{if(item.th32ProcessID==parent){named=_wcsicmp(item.szExeFile,L"PaxCue.exe")==0;break;}}while(Process32NextW(snap,&item));
  CloseHandle(snap);return named?parent:0;
 }
 class Completion final:public RuntimeClass<RuntimeClassFlags<ClassicCom>,IActivateAudioInterfaceCompletionHandler,FtmBase>{
@@ -62,6 +62,6 @@ int wmain(int argc,wchar_t** argv){
  if(argc!=2)return 2;_setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
  std::thread([]{std::getchar();stop=true;}).detach();
  if(_wcsicmp(argv[1],L"--synthetic")==0){synthetic();return 0;}
- if(_wcsicmp(argv[1],L"--presenter")==0){DWORD pid=presenterParent();if(!pid){std::fprintf(stderr,"Only a running PresenterStudio parent may request app audio.\n");return 2;}HRESULT co=CoInitializeEx(nullptr,COINIT_MULTITHREADED);if(FAILED(co))return 3;int result=0;try{capture(pid);}catch(...){result=4;}CoUninitialize();return result;}
+ if(_wcsicmp(argv[1],L"--presenter")==0){DWORD pid=presenterParent();if(!pid){std::fprintf(stderr,"Only a running PaxCue parent may request app audio.\n");return 2;}HRESULT co=CoInitializeEx(nullptr,COINIT_MULTITHREADED);if(FAILED(co))return 3;int result=0;try{capture(pid);}catch(...){result=4;}CoUninitialize();return result;}
  return 2;
 }

@@ -17,7 +17,7 @@ static class PaxIdentity{
  static BitmapImage FromResource(string name){
   var image=new BitmapImage();
   image.BeginInit();
-  image.UriSource=new Uri("pack://application:,,,/PresenterStudio;component/Brand/"+name,UriKind.Absolute);
+  image.UriSource=new Uri("pack://application:,,,/PaxCue;component/Brand/"+name,UriKind.Absolute);
   image.CacheOption=BitmapCacheOption.OnLoad;
   image.EndInit();image.Freeze();return image;
  }

@@ -6,7 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Studio.Core;
 namespace PresenterStudio;
-// dotnet PresenterStudio.dll --verify --wall     the slide wall, worked through its real mouse, key and tool code with a slide live
+// dotnet PaxCue.dll --verify --wall     the slide wall, worked through its real mouse, key and tool code with a slide live
 public partial class MainWindow{
  async Task<string> VerifyWall(){
   async Task settle(int ms=0){UpdateLayout();await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);if(ms>0)await Task.Delay(ms);UpdateLayout();}

@@ -13,7 +13,7 @@ namespace PresenterStudio;
 public partial class MainWindow{
  ShowApiServer? showApi;
  async Task<ApiResult> HandleShowApi(ApiRequest r,System.Threading.CancellationToken cancel)=>await Dispatcher.InvokeAsync(()=>{
-  cancel.ThrowIfCancellationRequested();if(r.Path is ["version"])return ApiResult.Json(new{name=Environment.MachineName,platform="win",os_version=Environment.OSVersion.Version.ToString(),host_description="Presenter Studio",api_version="v1"});
+  cancel.ThrowIfCancellationRequested();if(r.Path is ["version"])return ApiResult.Json(new{name=Environment.MachineName,platform="win",os_version=Environment.OSVersion.Version.ToString(),host_description="PaxCue",api_version="v1"});
   if(r.Path.Length<2||r.Path[0]!="v1")return ApiResult.Missing;var p=r.Path[1..];
   try{if(r.Method=="GET"&&ApiRead(p,r.Query) is ApiResult found)return found;if(r.ReadOnly)return ApiResult.Missing;return ApiAct(r.Method,p,r.Body)??ApiResult.Missing;}
   catch(Exception e) when(e is InvalidOperationException or InvalidDataException or IOException or ArgumentException or FormatException or KeyNotFoundException){state.Text="Network command refused: "+e.Message;return ApiResult.Bad;}

@@ -44,7 +44,7 @@ public static class DeviceGuide{
  public static byte[] Sacn(byte[] levels,int universe,byte sequence){
   if(universe is <1 or >63999)throw new InvalidDataException("sACN universe is 1 to 63999.");if(levels.Length is <1 or >512)throw new InvalidDataException("Enter 1 to 512 channel levels.");
   var b=new byte[126+levels.Length];void u16(int at,int v)=>BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(at),(ushort)v);void u32(int at,uint v)=>BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(at),v);void length(int at)=>u16(at,0x7000|b.Length-at);
-  u16(0,0x10);Encoding.ASCII.GetBytes("ASC-E1.17").CopyTo(b,4);length(16);u32(18,4);SourceId.CopyTo(b,22);length(38);u32(40,2);Encoding.ASCII.GetBytes("Presenter Studio").CopyTo(b,44);b[108]=100;b[111]=sequence;u16(113,universe);
+  u16(0,0x10);Encoding.ASCII.GetBytes("ASC-E1.17").CopyTo(b,4);length(16);u32(18,4);SourceId.CopyTo(b,22);length(38);u32(40,2);Encoding.ASCII.GetBytes("PaxCue").CopyTo(b,44);b[108]=100;b[111]=sequence;u16(113,universe);
   length(115);b[117]=2;b[118]=0xa1;u16(121,1);u16(123,levels.Length+1);levels.CopyTo(b,126);return b;
  }
  static readonly byte[] SourceId=Guid.NewGuid().ToByteArray();

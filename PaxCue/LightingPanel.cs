@@ -46,7 +46,7 @@ public partial class MainWindow{
  void StopCitp(){citp?.Dispose();citp=null;}
  void StartCitp(string address,int list,bool announce=true){
   StopCitp();var all=ApiMedia(false);if(list<0||list>=all.Length||all[list].Paths.Length==0)throw new InvalidOperationException("Choose a media playlist that has pictures or video.");var paths=all[list].Paths.Take(255).ToArray();
-  var server=new CitpServer("Presenter Studio",all[list].Name,paths.Select(p=>new CitpItem(Path.GetFileNameWithoutExtension(p),File.Exists(p)?File.GetLastWriteTimeUtc(p):DateTime.UnixEpoch)).ToArray(),(i,w,h,jpeg)=>Dispatcher.InvokeAsync(()=>DeskPicture(paths[i],w,h,jpeg),DispatcherPriority.Background).Task,address==""?null:IPAddress.Parse(address));server.Start(announce);citp=server;
+  var server=new CitpServer("PaxCue",all[list].Name,paths.Select(p=>new CitpItem(Path.GetFileNameWithoutExtension(p),File.Exists(p)?File.GetLastWriteTimeUtc(p):DateTime.UnixEpoch)).ToArray(),(i,w,h,jpeg)=>Dispatcher.InvokeAsync(()=>DeskPicture(paths[i],w,h,jpeg),DispatcherPriority.Background).Task,address==""?null:IPAddress.Parse(address));server.Start(announce);citp=server;
  }
  static byte[]? DeskPicture(string path,int w,int h,bool jpeg){
   if(MediaThumb(path) is not BitmapSource image)return null;var v=new DrawingVisual();using(var d=v.RenderOpen()){d.DrawRectangle(Brushes.Black,null,new Rect(0,0,w,h));double k=Math.Min(w/(double)image.PixelWidth,h/(double)image.PixelHeight);d.DrawImage(image,new Rect((w-image.PixelWidth*k)/2,(h-image.PixelHeight*k)/2,image.PixelWidth*k,image.PixelHeight*k));}

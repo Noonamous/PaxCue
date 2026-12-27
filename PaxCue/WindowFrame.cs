@@ -20,7 +20,7 @@ static class WindowFrame{
  public static string GetCaption(Window w)=>(string)w.GetValue(CaptionProperty);public static void SetCaption(Window w,string v)=>w.SetValue(CaptionProperty,v);
  public static readonly DependencyProperty BackdropProperty=DependencyProperty.RegisterAttached("Backdrop",typeof(object),typeof(WindowFrame));
  public static object GetBackdrop(Window w)=>w.GetValue(BackdropProperty);public static void SetBackdrop(Window w,object? v)=>w.SetValue(BackdropProperty,v);
- static readonly ResourceDictionary look=new(){Source=new Uri("/PresenterStudio;component/WindowFrame.xaml",UriKind.Relative)};
+ static readonly ResourceDictionary look=new(){Source=new Uri("/PaxCue;component/WindowFrame.xaml",UriKind.Relative)};
  internal static bool Dressed(Window w)=>ReferenceEquals(w.Template,look["Frame"]);
  internal static Button? Key(Window w,string part){w.ApplyTemplate();return w.Template.FindName("PART_"+part,w) as Button;}
 

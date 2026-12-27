@@ -1,5 +1,5 @@
 // Local, out-of-process PDF rasterizer for Windows. No UI, network requests,
-// plug-ins or fallbacks. Presenter Studio owns the new output directory.
+// plug-ins or fallbacks. PaxCue owns the new output directory.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>

@@ -11,7 +11,7 @@ public sealed class PlanningCenter:IDisposable{
  readonly HttpClient http;readonly Uri root;
  public PlanningCenter(string id,string secret,Uri? address=null,HttpMessageHandler? handler=null){
   if(string.IsNullOrWhiteSpace(id)||string.IsNullOrWhiteSpace(secret)||id.Contains(':')||(id+secret).Any(char.IsControl))throw new InvalidDataException("Enter the application ID and secret from Planning Center.");root=address??new("https://api.planningcenteronline.com/services/v2/");if(root.Scheme!="https"&&!root.IsLoopback)throw new InvalidDataException("Planning Center needs a secure address.");
-  http=new(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(20),MaxResponseContentBufferSize=8_000_000};http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Basic",Convert.ToBase64String(Encoding.UTF8.GetBytes(id.Trim()+":"+secret.Trim())));http.DefaultRequestHeaders.UserAgent.ParseAdd("PresenterStudio/1.0");
+  http=new(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(20),MaxResponseContentBufferSize=8_000_000};http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Basic",Convert.ToBase64String(Encoding.UTF8.GetBytes(id.Trim()+":"+secret.Trim())));http.DefaultRequestHeaders.UserAgent.ParseAdd("PaxCue/1.0");
  }
  async Task<List<(JsonElement Data,Dictionary<string,JsonElement> Included)>> All(string path,CancellationToken cancel){
   var list=new List<(JsonElement,Dictionary<string,JsonElement>)>();var next=new Uri(root,path);

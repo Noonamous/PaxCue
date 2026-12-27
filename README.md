@@ -16,6 +16,8 @@ Full builds also need the [Microsoft Visual C++ v14 Redistributable for x64](htt
 
 ## Build from source
 
+The [PaxCue desktop project](PaxCue/PaxCue.csproj) uses [Studio.Core](Studio.Core) for workspace and production logic. Existing workspace formats, clipboard identifiers and control connections retain their original identifiers.
+
 Use Windows 11 x64, PowerShell 7.2 or newer, the x64 .NET SDK specified in `global.json` (10.0.405 or compatible latest patch), the Windows desktop targeting packs and the x64 Desktop Runtime. The launcher uses the copy of dotnet in Program Files and Windows PowerShell 5.1. Keep the checkout on a local drive. Use a **fresh** checkout for each build.
 
 For the managed desk and a disposable rehearsal, run from this folder.
@@ -25,7 +27,7 @@ For the managed desk and a disposable rehearsal, run from this folder.
 ./Test-Preview.ps1 -ManagedOnly
 ```
 
-The managed check uses the command launcher. It covers arrangement editing, save, blackout, restart and recovery. Test evidence and a runnable copy appear below `out`. For the managed desk alone, use `dotnet .\out\publish\PresenterStudio.dll`. It lacks the native PDF page renderer, camera, encoder and audio helpers. The managed build restores from installed SDK packs with an empty local source.
+The managed check uses the command launcher. It covers arrangement editing, save, blackout, restart and recovery. Test evidence and a runnable copy appear below `out`. For the managed desk alone, use `dotnet .\out\publish\PaxCue.dll`. It lacks the native PDF page renderer, camera, encoder and audio helpers. The managed build restores from installed SDK packs with an empty local source.
 
 For a full build in a different clean checkout, use appropriately licensed Visual Studio 2022 C++ tools (MSVC v143, x64), Windows SDK 10.0.26100 with C++/WinRT and the Visual Studio installer discovery utility. Review [notices](NOTICES.txt) before distributing any binaries.
 

@@ -13,6 +13,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseAppHost>false</UseAppHost>
+    <RootNamespace>PresenterStudio</RootNamespace>
     <AssemblyTitle>PaxCue</AssemblyTitle>
     <ApplicationIcon>Brand\PaxCue-white.ico</ApplicationIcon>
     <Product>PaxCue</Product>
