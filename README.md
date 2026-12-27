@@ -2,6 +2,8 @@
 
 PaxCue is a Windows x64 presentation desk for rehearsing a service, arranging slides and keeping the operator, audience and stage views distinct. **Use it for evaluation with fictional material.** Physical venue operation, device compatibility and a full service have not been certified.
 
+**[Download PaxCue 0.2.1 for Windows](https://github.com/Noonamous/PaxCue/releases/tag/v0.2.1-preview)** - free, open-source pre-release.
+
 ## Try the preview
 
 StageChart reads chord charts from PDFs with selectable text. Check section breaks and chord alignment before changing key or capo. Import PDF pages separately to preserve page appearance. Scans have no automatic chord recognition.
