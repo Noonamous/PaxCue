@@ -13,7 +13,7 @@ public partial class MainWindow{
   bool Letters_=>words is{Selection.IsEmpty:false};
   internal void BeginWords(Guid id,Point? at){
    EndWords();Settle();var e=SceneNow.Elements.Single(x=>x.Id==id);if(!WallEdits.Words(e))return;pick=id;wordsId=id;wordsCue=cue;wordsScale=Surface.FittedSize(e)/e.Size;wordsTouched=false;var ink=VisualEditor.Ink(e.Color);
-   words=new RichTextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0),FocusVisualStyle=null,CaretBrush=ink,SelectionBrush=Ui.Blue,SelectionOpacity=.45,IsInactiveSelectionHighlightEnabled=true,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,UndoLimit=200,FlowDirection=Surface.RightToLeft(e.Value,e.Reading)?FlowDirection.RightToLeft:FlowDirection.LeftToRight,
+   words=new RichTextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0),FocusVisualStyle=null,CaretBrush=ink,SelectionBrush=Ui.Sky,SelectionOpacity=.42,IsInactiveSelectionHighlightEnabled=true,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,UndoLimit=200,FlowDirection=Surface.RightToLeft(e.Value,e.Reading)?FlowDirection.RightToLeft:FlowDirection.LeftToRight,
     VerticalAlignment=(e.Decoration?.Vertical??"Center") switch{"Top"=>VerticalAlignment.Top,"Bottom"=>VerticalAlignment.Bottom,_=>VerticalAlignment.Center}};
    // Without this Windows draws large zoomed letters as nothing at all.
    AutomationProperties.SetName(words,"Words on the slide");TextOptions.SetTextFormattingMode(words,TextFormattingMode.Ideal);words.Document=VisualEditor.Write(e,ink,wordsScale);
@@ -58,23 +58,23 @@ public partial class MainWindow{
    readonly WallEditor w;internal Marks(WallEditor w){this.w=w;IsHitTestVisible=false;}
    static readonly Typeface face=new(Ui.Display,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
    protected override void OnRender(DrawingContext d){
-    double u=1/w.scale;var ink=new Pen(Ui.Blue,2*u);
+    double u=1/w.scale;var ink=new Pen(Ui.Sky,1.5*u);
     // Keep group names readable as the wall zooms. Use the same group dot as the slide list.
     double labelSize=Math.Min(144,18*u);
-    foreach(var (name,tone,place,_) in w.parts){
-     var t=new FormattedText(name,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,labelSize,Ui.Text,1){MaxTextWidth=Math.Max(100,place.Width-labelSize),MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+    if(!w.fitted)foreach(var (name,tone,place,_) in w.parts){
+     var t=new FormattedText(name,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,labelSize,Ui.Text,VisualTreeHelper.GetDpi(this).PixelsPerDip){MaxTextWidth=Math.Max(100,place.Width-labelSize),MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
      double mid=place.Y+Head-26*u;
      mid=Math.Max(place.Y+Head*.5,mid);
      d.DrawEllipse(tone,null,new Point(place.X+labelSize*.28,mid),labelSize*.25,labelSize*.25);
      d.DrawText(t,new Point(place.X+labelSize*.92,mid-t.Height*.5));
     }
-    if(w.bar is var (a,b))d.DrawLine(new Pen(Ui.Blue,Math.Max(6*u,10)){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},a,b);if(!w.Near&&w.hold!=Hold.Line||!w.cards.ContainsKey(w.cue))return;
+    if(w.bar is var (a,b))d.DrawLine(new Pen(Ui.Sky,Math.Max(4*u,10)){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},a,b);if(!w.Near&&w.hold!=Hold.Line||!w.cards.ContainsKey(w.cue))return;
     if(w.hold==Hold.Line&&w.moved){var t=new FormattedText(w.carried,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,16*u,Brushes.White,1);d.DrawRoundedRectangle(Ui.Blue,null,new Rect(w.carriedAt.X+14*u,w.carriedAt.Y+10*u,t.Width+18*u,t.Height+10*u),5*u,5*u);d.DrawText(t,new Point(w.carriedAt.X+23*u,w.carriedAt.Y+15*u));}
     var at=w.Current.At;d.PushTransform(new TranslateTransform(at.X,at.Y));
     if(w.stroke.Count>1){var g=new StreamGeometry();using(var c=g.Open()){c.BeginFigure(new(w.stroke[0].X,w.stroke[0].Y),false,false);c.PolyLineTo(w.stroke.Skip(1).Select(p=>new Point(p.X,p.Y)).ToArray(),true,true);}d.DrawGeometry(null,new Pen(VisualEditor.Ink(w.drawColor),w.drawWidth){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round},g);}
-    foreach(var (upright,x) in w.guides)d.DrawLine(new Pen(Ui.Live,1.5*u),upright?new(x,-40):new(-40,x),upright?new(x,SH+40):new(SW+40,x));
+    foreach(var (upright,x) in w.guides)d.DrawLine(new Pen(Ui.Sky,1.5*u),upright?new(x,-40):new(-40,x),upright?new(x,SH+40):new(SW+40,x));
     foreach(var e in w.SceneNow.Elements)if(!e.Hidden&&e.Type==ShapeType.Text&&e.Value==""&&e.Id!=(w.words==null?null:w.wordsId)){var t=new FormattedText(T("Type here"),System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,Math.Min(e.Size,e.H*.6),new SolidColorBrush(Color.FromArgb(110,255,255,255)),1){MaxTextWidth=e.W,TextAlignment=TextAlignment.Center,MaxLineCount=1};d.DrawRectangle(null,new Pen(new SolidColorBrush(Color.FromArgb(90,255,255,255)),1.5*u){DashStyle=DashStyles.Dash},Box(e));d.DrawText(t,new Point(e.X,e.Y+(e.H-t.Height)/2));}
-    if(w.hover is Guid h&&h!=w.pick&&w.hold==Hold.None&&w.SceneNow.Elements.FirstOrDefault(e=>e.Id==h) is Element o)outline(o,new Pen(new SolidColorBrush(Color.FromArgb(150,110,160,255)),1.5*u));
+    if(w.hover is Guid h&&h!=w.pick&&w.hold==Hold.None&&w.SceneNow.Elements.FirstOrDefault(e=>e.Id==h) is Element o)outline(o,new Pen(Ui.Sky,1.5*u));
     if(w.Picked is Element e_){
      outline(e_,ink);if(w.words==null&&!e_.Locked&&w.hold!=Hold.Line){d.DrawLine(ink,Knob(e_,0,-1),w.TurnKnob(e_));void dot(Point p,double r,Brush fill)=>d.DrawEllipse(fill,ink,p,r*u,r*u);foreach(var (x,y) in Corners)dot(Knob(e_,x,y),x!=0&&y!=0?6:4,Brushes.White);dot(w.TurnKnob(e_),6,Brushes.White);
       foreach(var (p,_) in w.LineGrips()){d.DrawRoundedRectangle(Ui.Lift,new Pen(Ui.Sky,1.2*u),new Rect(p.X-7*u,p.Y-11*u,14*u,22*u),4*u,4*u);for(int i=-1;i<=1;i++)d.DrawLine(new Pen(Ui.Sky,1.4*u),new(p.X-3.5*u,p.Y+i*4*u),new(p.X+3.5*u,p.Y+i*4*u));}}}

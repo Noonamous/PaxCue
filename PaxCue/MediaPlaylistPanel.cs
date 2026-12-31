@@ -88,8 +88,17 @@ public partial class MainWindow{
  string[] LibraryPaths()=>doc.MediaPaths??[];
  void RefreshMediaBins(){var lst=doc.MediaPlaylists??[];mediaBins.ItemsSource=lst;mediaBins.ItemTemplate=NamedTemplate("Name");mediaBins.SelectedItem=lst.FirstOrDefault(p=>p.Id==currentMediaBin);if(currentMediaBin!=null&&mediaBins.SelectedItem==null)currentMediaBin=null;SyncMediaNav();}
  void ChooseMediaBin(Guid? id){
-  currentMediaBin=id;var selected=(doc.MediaPlaylists??[]).FirstOrDefault(p=>p.Id==id);if(selected==null){FilterMedia("all");SyncMediaNav();return;}
-  MediaPlaylistItem[] shown;try{shown=selected.Folder==null?selected.Items:(selected with{Shuffle=false}).Resolve().Items;}catch(Exception e) when(e is IOException or UnauthorizedAccessException){shown=[];state.Text=e.Message;}mediaList.ItemsSource=shown.Select(i=>new MediaItem(i.Path)).ToArray();
+  currentMediaBin=id;
+  var selected=(doc.MediaPlaylists??[]).FirstOrDefault(p=>p.Id==id);
+  if(selected==null){FilterMedia("all");SyncMediaNav();return;}
+  MediaPlaylistItem[] shown;
+  ClearMediaBinIssue();
+  try{shown=selected.Folder==null?selected.Items:(selected with{Shuffle=false}).Resolve().Items;}
+  catch(Exception e) when(e is IOException or UnauthorizedAccessException){
+   shown=[];mediaBinIssue=e.Message;state.Text=e.Message;
+  }
+  mediaList.ItemsSource=shown.Select(i=>new MediaItem(i.Path)).ToArray();
+  mediaShelf?.Sync();
  }
  void MediaPlaylistEditor(){
   var lists=doc.MediaPlaylists??[];
@@ -181,6 +190,7 @@ public partial class MainWindow{
    currentMediaBin=p.Id;RefreshMediaBins();ChooseMediaBin(p.Id);w.Close();
   }));
   var actions=ProductionActions(Mini("Cancel",w.Close),save);actions.HorizontalAlignment=HorizontalAlignment.Right;panel.Children.Add(actions);
-  if(lists.Length>0)combo.SelectedIndex=0;if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();}else w.ShowDialog();
+  if(lists.Length>0)combo.SelectedIndex=Math.Max(0,Array.FindIndex(lists,p=>p.Id==currentMediaBin));
+  if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();}else w.ShowDialog();
  }
 }

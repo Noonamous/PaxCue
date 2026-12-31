@@ -35,6 +35,14 @@ public partial class MainWindow{
   SaveOrderName(current(),"Rename","Evening set");await settle();marker(1);
   var copy=current().Entry.ArrangementId;
   Must(copy!=entry.ArrangementId&&orderPick.SelectedItem is Arrangement {Name:"Evening set"},"duplicate and rename");
+  async Task checkEditorTarget(Guid? expected){
+   var beforeOpen=doc;
+   Choose(orderMenu.ContextMenu,"Groups and arrangements…");await settle();
+   var w=arrangementWindow??throw new InvalidOperationException("Arrangement editor did not open");
+   Must(Named<ComboBox>(w,"Saved song orders").SelectedItem is Arrangement a&&a.Id==(expected??Guid.Empty),"exact order in the editor");
+   Press(w,"Cancel");await settle();held("inspect order");Must(ReferenceEquals(doc,beforeOpen),"cancel arrangement");
+  }
+  await checkEditorTarget(copy);
   // WPF does not expose the constructor of DragEventArgs. Raise the routed events
   // with an actual DataObject and the on-screen location of the chosen gap.
   async Task drag(int from,int gap,bool cancel=false){
@@ -67,9 +75,11 @@ public partial class MainWindow{
   SaveWhole("PaxCue-Held.png");UndoDraft();await settle();marker(2);RedoDraft();await settle();Must(engine.BetweenGroups,"redo removal");UndoDraft();await settle();marker(2);
   void choose(Guid? id)=>orderPick.SelectedItem=orderPick.Items.OfType<Arrangement>().Single(a=>a.Id==(id??Guid.Empty));
   choose(null);await settle();held("master");Must(current().Order.SequenceEqual(song.Groups.Select(g=>g.Id)),"master order");
+  await checkEditorTarget(null);
   choose(entry.ArrangementId);await settle();held("full");Must(current().Order.SequenceEqual(written),"original order survives");
   choose(copy);await settle();held("evening");Must(current().Order.SequenceEqual(saved),"saved sequence");
-  var stale=current();pick(0);await settle();Must(current().Entry.Id!=entry.Id,"switch song");
+  var stale=current();var staleMenu=orderMenu.ContextMenu;pick(0);await settle();Must(current().Entry.Id!=entry.Id,"switch song");
+  Choose(staleMenu,"Groups and arrangements…");Must(arrangementWindow==null,"stale editor target rejected");
   var before=doc;AcceptOrderDrop(new(stale,chorus,-1),0);Must(ReferenceEquals(before,doc),"stale drag rejected");pick(1);await settle();
   var path=Path.Combine(VerificationFiles.Folder,"Fictional service.presenter.json");doc.Write(path);
   var reopened=Workspace.Read(path);LoadWorkspace(reopened,pl.Id);SetlistView();pick(1);await settle();held("save and reopen");

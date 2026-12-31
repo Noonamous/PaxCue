@@ -1,4 +1,68 @@
-PaxCue 0.2.2  /  Windows x64 preview
+PaxCue 0.2.2 review 5  /  Windows x64  /  Local review, not for release
+
+The file version stays 0.2.2 for compatibility. Help > About shows review 5.
+Use a separate folder. Keep your previous copy and its files intact.
+Keep streaming and physical outputs off in this private review.
+New Windows source requires fresh package and timing checks.
+
+Streaming in Classic and Pax
+Use RTMPS for encryption. RTMP is unencrypted. Both require an explicit
+start or permission to start from slides. Recording has no new setup.
+SRT is experimental and off by default for sending and network preview.
+A saved encoder or an old destination cannot authorize SRT. Choose
+Use SRT (Experimental) and confirm each start or preview. Slides and
+macros cannot start SRT. A manual SRT start clears previous slide
+streaming permission. There is no automatic protocol switch or retry.
+An interrupted SRT receiver can freeze on the last frame. We observed
+this after a local blackout. Verify picture and sound at the receiver.
+A local stop cannot guarantee a remote blackout or silence.
+
+Windows runtime
+Both operator themes and the worker require the Microsoft .NET 10 Desktop
+Runtime for Windows x64, stable 10.0.16 or a later supported 10.0 patch.
+The launcher checks the installation before starting the desk. The two
+executable projects also request the patch minimum on direct start.
+The launcher never installs or updates system software.
+https://dotnet.microsoft.com/download/dotnet/10.0
+
+Operator themes
+Both themes share the same menu commands and shortcuts. Classic now
+offers More > Settings and More > Living backgrounds. In both themes,
+use arrows, Home or End to focus an arrangement visit. Click a visit
+to locate its slide. Escape clears the marker. The
+live slide stays on screen. Chart supports Ctrl+F and Preview, and
+armed automation shows Stop with its F10 shortcut.
+
+Open File > Settings (Ctrl+,). Choose Classic or Pax, then Apply.
+The choice stays with this copy of PaxCue and takes effect on
+the next start. Reset theme selects Classic. Your running outputs, edits
+and playback stay in place. Save before you close. Existing preferences
+without a theme select Classic. A new folder also opens in Classic, and
+stays there if you skip or close setup. Pax opens only after you choose it
+in setup or in preferences. A folder that already saved Pax keeps Pax.
+
+Pax uses a named service order, full-color groups, a live strip and
+separate audience and stage previews. Next advances the service. While
+editing, use the visible Next button to advance deliberately.
+The arrow keys stay with the editor. F8, F9 and F10 remain safety keys.
+Check the output state separately from the Live mark on the current cue.
+The separate Remote control and volunteer pages follow the chosen theme.
+
+Controller privacy
+The Windows Companion controller is off by default. When turned on, it
+listens only on 127.0.0.1. Local programs can read notes and stage messages
+and run live actions without a password. Select Turn off after use.
+A saved network address stays inactive. Clear it or explicitly select
+Turn on for access from this computer. Local access survives a restart.
+
+The first page of setup offers the theme and language. Cancel, skip or
+closing the window discards both. If you finish setup with a new theme or
+language, PaxCue reopens once by itself to show it.
+
+Settings > Toolbar places the tools along any of the four
+edges and changes the button order. Reset toolbar restores the start
+layout. Each theme keeps its own toolbar. You can also choose a default
+show folder during setup or in preferences.
 
 The first launch offers optional guided setup for startup, displays,
 a local stage preview and a fictional rehearsal. Skip setup goes directly
@@ -30,6 +94,117 @@ Windows packaging uses your installed .NET 10 Desktop Runtime. No Microsoft
 executable host, runtime installer, external plugins, font collection,
 commercial Scripture or worship media is bundled.
 
+Recording and streaming
+Windows recording uses Media Foundation and works without FFmpeg. This
+package excludes FFmpeg and FFprobe. For streaming, choose your own local
+FFmpeg under File > Settings > Capture settings > Set up streaming.
+Start streaming also opens the guide when setup is needed.
+Choose a trusted copy and run Check encoder. Discovery alone never approves
+a program. PaxCue checks the selected file before use and asks for a new
+check if it changes. For installation steps, see QUICK START.
+
+Two stream destinations
+One stream can go to two RTMP or RTMPS destinations at once, for example two
+services, while a recording runs. Each has its own name, encoder and status.
+One that fails or is stopped does not stop the other or the recording. It is
+started again by hand and never by itself. Black, mute and the capture guard
+act on each. Two destinations need twice the upload. Keys stay in memory
+until the workspace closes. SRT sends to one destination only.
+This was checked with local servers. No streaming service was tried.
+
+Long recordings
+An MP4 recording no longer stops after an hour. After 4 hours, or before 4 GB
+on a drive that takes no larger file, it goes on in a new file. No picture or
+sound is lost at the change. Capture > Continue in a new file does the same at
+any moment. On a drive that is almost full, a recording ends by itself while
+its file can still be closed. The Capture button says so about ten minutes
+before, or earlier if the picture changes little, and afterwards says why. A
+start that comes to nothing leaves no file. Stop recording and Start recording
+on one slide close the file and begin a new one. A stream does the same.
+
+Sound in recordings and streams
+The desk measures the sound that really goes into the recording and to each
+stream destination, after gain, mute and mixing. Performance and health,
+under Status on the toolbar, and Capture > Stream destinations show how loud
+it is and say if it is too loud.
+If sound was chosen and none arrives for 20 seconds, the Capture button says
+No sound and for how long, in Sunday view too. Once the local input was
+heard, it waits three minutes, because a prayer can be silent. A mute on
+purpose is called a mute. A recording of 20 seconds or more without any sound
+says so when it ends. Nothing is stopped, muted or changed by this. With
+PaxCue's sound alone, a silence is only reported while a song plays. PaxCue's
+own music can hide that the local input is silent. Noise from an open line or
+a wrong microphone counts as sound, so listen to a recording before relying on
+it.
+Slides can now record the enabled local input. Allow it in Media > Recording
+and streaming from slides. Stopping the input takes that permission back.
+This was checked with made-up sound. Try it with your own mixing desk first.
+
+Sound stays with the picture
+A sound card runs a little faster or slower than the computer. Over hours the
+sound of a recording or stream came later and later, or had small holes.
+PaxCue now keeps the local input and its own sound to the time of the
+computer. When needed, it plays them a thousandth faster or slower for some
+seconds. If a sound card was held up for a moment, its sound is on time again
+some seconds later.
+A camera picture takes longer than the sound of a mixing desk. Media > Local
+audio input now has a Sound delay for that, up to one second. This copy of
+PaxCue remembers it. Every change makes a short break in the sound.
+This was checked with made-up sound at made-up times. No sound card was tried.
+
+Live video in HD
+A camera, a capture card and network video can now arrive in HD or Full HD,
+with up to 30 pictures a second. Choose Picture size before the preview. The
+window then names the size and the rate that really arrive. A source that has
+less is not enlarged. Standard is as before. The choice lasts until PaxCue
+closes. Full HD needs more of the computer, so try it together with your
+recording and stream before a service. NDI keeps the size of its source.
+Clearing live video no longer makes PaxCue wait until a camera lets go. That
+wait could end a running recording or stream.
+RTSP addresses, as network cameras have them, never opened before. They do
+now, with FFmpeg 5 or newer.
+This was checked with a made-up picture, films and a local decoder. No camera,
+capture card or NDI source was tried.
+
+Changes in this build
+Ctrl+E corrects the words of the live slide. Update live slide shows them
+without repeating actions, timers, media or the transition. Editing alone
+still never changes an output.
+
+An unexpected stop no longer loses the place in the service. The next start
+offers the show, unsaved changes and last slide. Nothing goes live by itself.
+An unexpected error is recorded in Logs beside the app and the desk stays
+open. Repeated errors stop automation. The computer is asked to stay awake
+while an output is open. Windows sign-out waits for open outputs. PaxCue
+cannot prevent a forced shutdown. Turn off the Windows screen saver.
+
+A display that drops out can be reopened in one step after the same monitor
+returns in the same place. Nothing reopens by itself.
+
+Bring earlier settings copies preferences from a previous PaxCue folder.
+
+PDF charts keep verses under short headings such as V1 and CH, read repeats,
+key, tempo and number charts, and list what needs checking.
+Repeats such as (2x) and band directions stay on stage. In newly parsed
+chart text and edits, uncertain parenthetical phrases also stay on stage.
+In Chart > Review lyrics, check only the responses that should be sung.
+Choose Use selected words, then Save part. Check the audience preview
+before taking the slide. Approved lyrics, explicit StageChart words and
+existing imported songs retain their words. Review older songs before use.
+Keep private notes in [brackets]. Repeat Chorus adds another visit.
+
+Libraries can now reach the 3,000-item limit. Workspace files over 400 KB
+are written in a compact form and can be up to 64 MB. PaxCue 0.2.2 opens the
+compact form up to its own 20 MB limit. Keep a copy before going back.
+
+Slide menus in Classic and Pax
+Right-click a slide, or focus it and press the Menu key or Shift+F10.
+The same short menu opens in either theme. Appearance, Motion, Timing and
+actions, and Rename and move keep related commands together. Long lists
+use named ranges. Group and label colors are shown beside their names.
+Use Right to open a submenu, Left to return and Escape to dismiss.
+Enter runs the highlighted command. Take slide changes the live program.
+
 Evaluation limits
 Unsigned preview. No clean-machine or physical venue certification.
 Test locally on disposable data. Actual projectors, extended displays,
@@ -37,5 +212,5 @@ touchscreens, hardware audio, cameras, lighting, MIDI, NDI, network control,
 streaming, capture and long-duration operation need separate validation.
 Import coverage varies with source format and version. Check every slide.
 Do not use an imported file as the only surviving copy of a project.
-Optional external tools and codecs are separate. macOS is outside this
+The NDI runtime and other external tools are separate. macOS is outside this
 release. See QUICK START for prerequisites, privacy and rollback.

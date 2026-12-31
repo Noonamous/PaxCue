@@ -113,8 +113,9 @@ public partial class MainWindow{
    LoadWorkspace(replacement,chosen:replacement.Playlists[0].Id);await pendingImport;
    prove(applied==2&&status==T("The workspace or service changed. Import cancelled.")&&ReferenceEquals(doc,replacement)&&imported().SequenceEqual(before),"a pending import crossed into a different workspace");
    pendingImport=ReadDocuments([redacted],false,_=>applied++,tell);
+   prove(!pendingImport.IsCompleted&&applied==2,"cached import must yield before offering a draft");
    person=runner;sessionPrefs=prefs with{People=[runner]};await pendingImport;
-   prove(applied==2&&imported().SequenceEqual(before),"role change during import");
+   prove(applied==2&&imported().SequenceEqual(before),$"role change during import, {applied} callbacks, {imported().Length-before.Length} staged files, {status}");
    person=priorPerson;sessionPrefs=prefs;
    await ReadDocuments([redacted],false,read=>FinishImport([redacted],read,true,false),tell);
    var asset=doc.Library[^1].Cues[0].Visual.Elements.Single(e=>e.Type==ShapeType.Image).Value;

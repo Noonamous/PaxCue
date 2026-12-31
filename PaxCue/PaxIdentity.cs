@@ -13,7 +13,7 @@ namespace PresenterStudio;
 // transport identities and interchange formats keep their existing contracts.
 static class PaxIdentity{
  internal const string Product="PaxCue";
- internal const string Preview="0.2.2  ·  Windows preview";
+ internal const string Preview="0.2.2  ·  Windows review 5";
  static BitmapImage FromResource(string name){
   var image=new BitmapImage();
   image.BeginInit();
@@ -21,7 +21,22 @@ static class PaxIdentity{
   image.CacheOption=BitmapCacheOption.OnLoad;
   image.EndInit();image.Freeze();return image;
  }
- static readonly Lazy<BitmapImage> signature=new(()=>FromResource("PaxCue-white.png"));
+ // A 100-unit dove sets the scale. Keep the original gap and ink, with both words on one baseline.
+ static readonly Lazy<DrawingImage> signature=new(()=>{
+  int prefixLength="Pax".Length;
+  var ink=new SolidColorBrush(Color.FromRgb(250,249,242));
+  var type=new Typeface(Ui.Display,FontStyles.Normal,FontWeights.Bold,FontStretches.Normal);
+  var name=new FormattedText(Product,System.Globalization.CultureInfo.InvariantCulture,
+   FlowDirection.LeftToRight,type,100,ink,1);
+  name.SetFontSize(80,0,prefixLength);
+  name.SetFontWeight(FontWeights.Normal,0,prefixLength);
+  var drawing=new DrawingGroup();
+  using(var dc=drawing.Open()){
+   dc.DrawImage(FromResource("Dove.png"),new Rect(0,0,100,100));
+   dc.DrawGeometry(ink,null,name.BuildGeometry(new Point(112,86-name.Baseline)));
+  }
+  var mark=new DrawingImage(drawing);mark.Freeze();return mark;
+ });
  internal static Image Signature(double height){
   var mark=new Image{Source=signature.Value,Height=height,Width=height*4.41,Stretch=Stretch.Uniform,
    Margin=new Thickness(height/4),HorizontalAlignment=HorizontalAlignment.Center,IsHitTestVisible=false};
@@ -41,6 +56,9 @@ static class PaxIdentity{
  internal static void Start(Window owner){
   Application.Current.MainWindow=owner;
   var splash=StartupPanel();
+#if !PAX_CLASSIC && !MAC
+  MainWindow.PlaceOperatorWindow(splash,SystemParameters.WorkArea);
+#endif
   // Never block input or hold startup for a branding timer.
   void Done(object? sender,EventArgs args){
    owner.ContentRendered-=Done;owner.Closed-=Done;

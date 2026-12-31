@@ -30,11 +30,11 @@ public partial class MainWindow{
  void ChartImport(){RequireEditing();if(activeEditorMode==null)chartMode=new ChartMode(this);chartMode?.Import();}
  Presentation Colored(Presentation p)=>p.Chart==null?p:p with{Groups=p.Groups.Select(g=>g with{Color=GroupPreset.ColorOf(doc,g.Name)}).ToArray()};
  sealed record ChartRowItem(Guid Song,Guid? Entry,string Title,string Detail){public override string ToString()=>Detail==""?Title:Title+", "+Detail;}
- sealed class ChartMode{
+ sealed partial class ChartMode{
   readonly MainWindow m;readonly TextBlock status;readonly ListBox songs=new(){BorderThickness=new Thickness(0),Background=Panel};readonly TextBox search=new();readonly StackPanel page=new(){Margin=new Thickness(18,12,18,32)},side=new(){Margin=new Thickness(14,0,14,10)};readonly ScrollViewer scroll,sideScroll;
   readonly Button reviewImport,stageView,printPages;
-  readonly DockPanel inspector=new(){Background=Panel};readonly StackPanel sideHead=new(){Margin=new Thickness(14,10,14,0)};
-  readonly WrapPanel editActions=new(){Margin=new Thickness(14,8,10,5)};
+  readonly DockPanel inspector=new();readonly StackPanel sideHead=new(){Margin=new Thickness(16,14,16,0)};
+  readonly WrapPanel editActions=new(){Margin=new Thickness(14,9,10,11)};
   readonly Border importFoot;
   readonly StackPanel noMatches=new(){Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top};
   readonly List<Button> orderButtons=[];
@@ -54,34 +54,38 @@ public partial class MainWindow{
    reviewImport.Margin=new Thickness(4,0,6,0);reviewImport.Foreground=Warn;
    reviewImport.Visibility=Visibility.Collapsed;tools.Children.Add(reviewImport);
    tools.Children.Add(m.IconButton("\uE7A7","Undo (Ctrl+Z)",()=>Do(m.UndoDraft)));tools.Children.Add(m.IconButton("\uE7A6","Redo (Ctrl+Y)",()=>Do(m.RedoDraft)));
-   stageView=m.Mini("Stage view",Perform,"Big chords for playing from this screen (F11)");stageView.Margin=new Thickness(8,0,6,0);tools.Children.Add(stageView);tools.Children.Add(printPages=m.IconButton("\uE749","Print or save chart pages (Ctrl+P)",Print));
+   stageView=m.Mini("Stage",Perform,"Big chords for playing from this screen (F11)");
+   AutomationProperties.SetName(stageView,T("Big chords for playing from this screen (F11)"));
+   AutomationProperties.SetAcceleratorKey(stageView,"F11");stageView.Margin=new Thickness(8,0,6,0);tools.Children.Add(stageView);tools.Children.Add(printPages=m.IconButton("\uE749","Print or save chart pages (Ctrl+P)",Print));
    tools.Children.Add(m.MenuButton("\uE712","Chart options",("Import charts…",Import),("New song…",NewSong),("Paste a chart…",Paste),("",null),("Chart pages…",Print),("Save as chart text…",SaveText),("Save for Stage Chart Studio…",SaveStudio),("Save set for Stage Chart…",SaveSet),("Song for ProPresenter…",SaveNative),("Service for ProPresenter…",SaveService),("",null),("Show charts on the stage screen",()=>OnStage())));tools.Children.Add(m.IconButton("\uE711","Close Chart",Close,11));
-   var grid=new Grid();body.Children.Add(grid);grid.ColumnDefinitions.Add(new(){Width=new GridLength(m.compact?190:220)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=new GridLength(m.compact?276:300)});grid.SizeChanged+=(_,_)=>{bool small=grid.ActualWidth<840;if(small==narrow)return;narrow=small;grid.ColumnDefinitions[0].Width=new GridLength(small?172:220);grid.ColumnDefinitions[2].Width=new GridLength(small?254:300);page.Margin=new Thickness(small?12:18,small?10:12,small?12:18,32);DrawPage();};
+   var grid=new Grid();body.Children.Add(grid);
    // Songs
-   var left=new DockPanel{Background=Panel};grid.Children.Add(left);var top=new StackPanel{Margin=new Thickness(10,9,10,7)};DockPanel.SetDock(top,Dock.Top);left.Children.Add(top);source=m.Segments("Songs from",["Service","Library"],0,_=>{if(!filling){FillSongs();}});source.HorizontalAlignment=HorizontalAlignment.Left;source.Margin=new Thickness(0,0,0,7);top.Children.Add(source);top.Children.Add(m.FilterBox(search,"Find a song","Find a song"));search.ToolTip=T("Search by title, artist or writer");search.TextChanged+=(_,_)=>FillSongs();
+   var left=new DockPanel{Margin=new Thickness(10,0,8,0)};var top=new StackPanel{Margin=new Thickness(3,14,5,10)};DockPanel.SetDock(top,Dock.Top);left.Children.Add(top);source=m.Segments("Songs from",["Service","Library"],0,_=>{if(!filling){FillSongs();}});source.HorizontalAlignment=HorizontalAlignment.Left;source.Margin=new Thickness(0,0,0,10);top.Children.Add(source);top.Children.Add(m.FilterBox(search,"Find a song","Find a song"));search.ToolTip=T("Search by title, artist or writer");search.TextChanged+=(_,_)=>FillSongs();
    search.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&search.Text.Length>0){search.Clear();e.Handled=true;}};
-   importFoot=new Border{Padding=new Thickness(10,8,10,8)};var bring=m.Mini("Import charts…",Import,"Bring in PDF charts, or a set saved by Stage Chart");bring.Margin=new Thickness(0);importFoot.Child=bring;DockPanel.SetDock(importFoot,Dock.Bottom);left.Children.Add(importFoot);
+   importFoot=new Border{Padding=new Thickness(4,10,4,14)};var bring=m.Mini("Import charts…",Import,"Bring in PDF charts, or a set saved by Stage Chart");bring.Margin=new Thickness(0);importFoot.Child=bring;DockPanel.SetDock(importFoot,Dock.Bottom);left.Children.Add(importFoot);
    songs.ItemTemplate=RowTemplate();AutomationProperties.SetName(songs,"Songs");ScrollViewer.SetHorizontalScrollBarVisibility(songs,ScrollBarVisibility.Disabled);var songList=new Grid();left.Children.Add(songList);songList.Children.Add(songs);
    noMatches.Children.Add(Note("No matching songs"));noMatches.Children.Add(m.Mini("Clear filter",()=>{search.Clear();search.Focus();}));songList.Children.Add(noMatches);
    songs.SizeChanged+=(_,e)=>{if(e.HeightChanged&&songs.SelectedItem is ChartRowItem selected&&e.NewSize.Height>0)songs.ScrollIntoView(selected);};
-   songs.SelectionChanged+=(_,_)=>{if(filling||songs.SelectedItem is not ChartRowItem r)return;if(!Settle()){Pick();return;}song=r.Song;entry=r.Entry;at=0;scroll!.ScrollToTop();Draw();};
+   songs.SelectionChanged+=(_,_)=>{if(filling||songs.SelectedItem is not ChartRowItem r)return;if(!Settle()){Pick();return;}song=r.Song;entry=r.Entry;at=0;Draw();};
    // Chart and details
-   scroll=new(){Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false,Background=Base};Grid.SetColumn(scroll,1);grid.Children.Add(scroll);
+   scroll=new(){Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false,Background=Ui.Ground};Grid.SetColumn(scroll,1);grid.Children.Add(scroll);
    sideScroll=new(){Content=side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};DockPanel.SetDock(sideHead,Dock.Top);DockPanel.SetDock(editActions,Dock.Bottom);
-   inspector.Children.Add(sideHead);inspector.Children.Add(editActions);inspector.Children.Add(sideScroll);Grid.SetColumn(inspector,2);grid.Children.Add(inspector);
-   grid.Background=Brushes.Transparent;grid.AllowDrop=true;grid.DragOver+=(_,e)=>{if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;e.Effects=DragDropEffects.Copy;DropMark.Show(scroll,DropSide.Whole);e.Handled=true;};grid.DragLeave+=(_,_)=>DropMark.Clear();grid.Drop+=(_,e)=>{DropMark.Clear();if(e.Data.GetData(DataFormats.FileDrop) is string[] files){e.Handled=true;m.Dispatcher.BeginInvoke(()=>Read(files));}};
-   previewDelay.Tick+=(_,_)=>{previewDelay.Stop();var preview=pendingPreview;pendingPreview=null;if(open)preview?.Invoke();};
+   inspector.Children.Add(sideHead);inspector.Children.Add(editActions);inspector.Children.Add(sideScroll);ArrangeStudio(grid,tools,left);
+   grid.AllowDrop=true;grid.DragOver+=(_,e)=>{if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;e.Effects=DragDropEffects.Copy;DropMark.Show(scroll,DropSide.Whole);e.Handled=true;};grid.DragLeave+=(_,_)=>DropMark.Clear();grid.Drop+=(_,e)=>{DropMark.Clear();if(e.Data.GetData(DataFormats.FileDrop) is string[] files){e.Handled=true;m.Dispatcher.BeginInvoke(()=>Read(files));}};
+   previewDelay.Tick+=(_,_)=>FlushAudienceSamples();
    mode.PreviewKeyDown+=Keys_;watch.Tick+=(_,_)=>Look();mode.Unloaded+=(_,_)=>{previewDelay.Stop();pendingPreview=null;watch.Stop();open=false;};
    if(!m.browsing&&(Service.Entries.FirstOrDefault(e=>e.Id==firstEntry)??Service.Entries.FirstOrDefault(e=>e.PresentationId==first)) is Entry e0){entry=e0.Id;song=e0.PresentationId;}
    else if(first is Guid f){song=f;if(Service.Entries.FirstOrDefault(e=>e.PresentationId==f) is Entry held)entry=held.Id;else{filling=true;source.SelectedIndex=1;filling=false;}}
    FillSongs();if(Now==null&&songs.Items.OfType<ChartRowItem>().FirstOrDefault() is ChartRowItem top1){song=top1.Song;entry=top1.Entry;Pick();}Draw();watch.Start();songs.Focus();
   }
   static DataTemplate RowTemplate(){
-   var box=new FrameworkElementFactory(typeof(StackPanel));box.SetValue(FrameworkElement.MarginProperty,new Thickness(4,3,2,3));
+   var box=new FrameworkElementFactory(typeof(StackPanel));box.SetValue(FrameworkElement.MarginProperty,new Thickness(4,4,2,4));
 #if !MAC
    box.SetBinding(FrameworkElement.ToolTipProperty,new System.Windows.Data.Binding());
 #endif
-   foreach(var (path,size,ink) in new[]{("Title",13d,TextMain),("Detail",12d,TextMuted)}){var t=new FrameworkElementFactory(typeof(TextBlock));t.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(path));t.SetValue(TextBlock.FontSizeProperty,size);t.SetValue(TextBlock.ForegroundProperty,ink);t.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);box.AppendChild(t);}return new(){VisualTree=box};
+   foreach(var (path,size,ink) in new[]{("Title",14d,TextMain),("Detail",12d,TextMuted)}){var t=new FrameworkElementFactory(typeof(TextBlock));t.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(path));t.SetValue(TextBlock.FontSizeProperty,size);
+    if(path=="Title")t.SetValue(TextBlock.FontWeightProperty,FontWeights.SemiBold);
+    t.SetValue(TextBlock.ForegroundProperty,ink);t.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);box.AppendChild(t);}return new(){VisualTree=box};
   }
   void Do(Action a){try{status.Foreground=TextMuted;a();}catch(Exception e) when(e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException){Say(e.Message,true);}}
   void Say(string text,bool wrong=false){status.Text=T(text);status.Foreground=wrong?Warn:TextMuted;}
@@ -133,34 +137,50 @@ public partial class MainWindow{
   // ---- Chart page ----
   internal void Draw(){
    shown=m.doc;lastList=m.playlist;
+   bool switched=readingSong!=song||readingEntry!=entry;
+   if(switched){readingEntry=entry;followChart=true;}
    if(readingSong!=song){
     readingSong=song;
     if(Now?.Chart is {PreferNumbers:true,Key.Length:>0})Reading="Numbers";
     else if(Reading=="Capo"&&!(Now?.Chart?.Capo>0))Reading="Chords";
    }
-   double was=scroll.VerticalOffset;DrawPage();DrawSide();scroll.ScrollToVerticalOffset(was);
+   double was=switched?0:scroll.VerticalOffset;
+   DrawPage();DrawSide();
+   if(switched&&scroll.VerticalOffset>0)revealOffset=0;
+   scroll.ScrollToVerticalOffset(was);
   }
-  ComboBox Choice(Panel to,string label,object[] items,int index,double width,Action<int> set){var t=Small(label,12);t.Margin=new Thickness(0,0,6,0);to.Children.Add(t);var c=new ComboBox{ItemsSource=items,SelectedIndex=index,Width=width,Margin=new Thickness(0,0,14,0)};AutomationProperties.SetName(c,label);c.SelectionChanged+=(_,_)=>{if(c.SelectedIndex>=0&&c.SelectedIndex!=index)m.Dispatcher.BeginInvoke(()=>set(c.SelectedIndex));};to.Children.Add(c);return c;}
+  ComboBox Choice(Panel to,string label,object[] items,int index,double width,Action<int> set){var t=Small(label=="Lines per slide"?"Lines":label,12);t.ToolTip=T(label);t.Margin=new Thickness(0,0,6,0);to.Children.Add(t);var c=new ComboBox{ItemsSource=items,SelectedIndex=index,Width=width,ToolTip=T(label),Margin=new Thickness(0,0,10,0)};AutomationProperties.SetName(c,label);c.SelectionChanged+=(_,_)=>{if(c.SelectedIndex>=0&&c.SelectedIndex!=index)m.Dispatcher.BeginInvoke(()=>set(c.SelectedIndex));};to.Children.Add(c);return c;}
   internal static string[] KeyList(string target)=>target==""?[..ChartMusic.Choices("C"),..ChartMusic.Choices("Am")]:ChartMusic.Choices(target);
   void DrawPage(){
    page.Children.Clear();cards.Clear();orderButtons.Clear();visibleOrder=[];
    var selected=Now;
-   stageView.Visibility=printPages.Visibility=importFoot.Visibility=inspector.Visibility=selected==null?Visibility.Collapsed:Visibility.Visible;
+   NameChart(selected);
+   stageView.Visibility=printPages.Visibility=importFoot.Visibility=details.Visibility=inspector.Visibility=selected==null?Visibility.Collapsed:Visibility.Visible;
    Grid.SetColumnSpan(scroll,selected==null?2:1);
    if(selected is not Presentation p){Welcome();MarkLive();return;}
-   var d=SongCharts.Open(p);var meta=p.Metadata;page.Children.Add(new TextBlock{Text=p.Title,FontSize=narrow?21:25,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextWrapping=TextWrapping.Wrap});
+   var d=SongCharts.Open(p);var meta=p.Metadata;
+   var title=new DockPanel();
+   if(d.Capo>0&&d.Target!=""){
+    var play=Small("",14,Ui.Sky);
+    play.Text=string.Format(T("Play {0}"),d.Shape);
+    play.FontWeight=FontWeights.SemiBold;
+    play.Margin=new Thickness(12,0,0,0);
+    DockPanel.SetDock(play,Dock.Right);
+    title.Children.Add(play);
+   }
+   title.Children.Add(new TextBlock{Text=p.Title,FontSize=narrow?23:28,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextWrapping=TextWrapping.Wrap});
+   page.Children.Add(title);
    void info(double size,Thickness margin,params string[] fields){
     var row=new WrapPanel{Margin=margin};
     foreach(var field in fields.Where(x=>!string.IsNullOrWhiteSpace(x)))row.Children.Add(new TextBlock{Text=field,FontSize=size,Foreground=TextMuted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,14,0)});
     if(row.Children.Count>0)page.Children.Add(row);
    }
    info(13,new Thickness(0,2,0,0),meta?.Artist is{Length:>0} a?a:meta?.Author??"",d.Tempo==""?"":d.Tempo+" BPM",d.Meter);
-   var bar=new WrapPanel{Margin=new Thickness(0,10,0,0)};page.Children.Add(bar);StackPanel pair(){var x=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,8)};bar.Children.Add(x);return x;}
+   var bar=new WrapPanel{Margin=new Thickness(0,narrow?9:12,0,0)};page.Children.Add(bar);StackPanel pair(){var x=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,8)};bar.Children.Add(x);return x;}
    var keys=KeyList(d.Target);int k=Array.FindIndex(keys,x=>ChartMusic.SameKey(x,d.Target));Choice(pair(),"Key",keys,k,72,i=>SetKey(keys[i]));Choice(pair(),"Capo",Enumerable.Range(0,12).Select(i=>(object)(i==0?T("None"):i.ToString())).ToArray(),d.Capo,72,SetCapo);
-   var ways=d.Capo>0?new[]{"Chords","Capo","Numbers"}:["Chords","Numbers"];var how=m.Segments("Read as",ways.Select(w=>w=="Capo"&&!narrow?"Capo chords":w).ToArray(),Math.Max(0,Array.IndexOf(ways,Reading)),i=>{if(ways[i]!=Reading)m.Dispatcher.BeginInvoke(()=>SetReading(ways[i]));});how.Margin=new Thickness(0,0,14,8);how.IsEnabled=d.Target!="";bar.Children.Add(how);
-   if(d.Capo>0&&d.Target!=""){var play=Small("",13,ChartInk.Page.Chord);play.Text=string.Format(T("Play {0}"),d.Shape);play.FontWeight=FontWeights.SemiBold;play.Margin=new Thickness(0,0,14,8);bar.Children.Add(play);}
-   Choice(pair(),"Lines per slide",Enumerable.Range(1,6).Cast<object>().ToArray(),Math.Clamp(d.Lines,1,6)-1,58,i=>SetLines(i+1));
-   var split=new CheckBox{Content=T("Split long lines"),Foreground=TextMain,IsChecked=d.SplitLongLines,VerticalAlignment=VerticalAlignment.Center,
+   Choice(pair(),"Lines per slide",Enumerable.Range(1,6).Cast<object>().ToArray(),Math.Clamp(d.Lines,1,6)-1,54,i=>SetLines(i+1));
+   var ways=d.Capo>0?new[]{"Chords","Capo","Numbers"}:["Chords","Numbers"];var how=m.Segments("Read as",ways.Select(w=>w=="Capo"&&!narrow?"Capo chords":w).ToArray(),Math.Max(0,Array.IndexOf(ways,Reading)),i=>{if(ways[i]!=Reading)m.Dispatcher.BeginInvoke(()=>SetReading(ways[i]));});how.Margin=new Thickness(0,0,narrow?6:10,8);how.IsEnabled=d.Target!="";bar.Children.Add(how);
+   var split=new CheckBox{Content=T("Split long lines"),Foreground=TextMain,IsChecked=d.SplitLongLines,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(1,0,0,0),
     ToolTip=T("Give lyrics over 40 characters a slide of their own. Break between words and keep the editor line intact.")};
    AutomationProperties.SetName(split,T("Split long lines"));
    split.Click+=(_,_)=>{SetPhraseBreaks(split.IsChecked==true);split.IsChecked=Now?.Chart?.SplitLongLines==true;};pair().Children.Add(split);
@@ -168,15 +188,18 @@ public partial class MainWindow{
    if(d.Target==""&&p.Cues.Any(c=>SongCharts.Words(c.Visual)?.Chords?.Length>0))page.Children.Add(Note("Choose the key this song is written in to change keys, use a capo or see numbers."));
    var sections=d.Sections.ToDictionary(s=>s.Id);bool capo=Reading=="Capo"&&d.Capo>0,numbers=Reading=="Numbers";
    for(int i=0;i<order.Length;i++){
-    int where=i;var s=sections[order[i]];var card=new Border{CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2),Padding=new Thickness(10,6,10,10),Margin=new Thickness(0,0,0,8),Cursor=Cursors.Hand,Background=Panel,BorderBrush=Panel,Focusable=true,FocusVisualStyle=(Style)m.FindResource("OperatorFocus")};var inside=new DockPanel();card.Child=inside;
-    var head=new DockPanel{Margin=new Thickness(0,0,0,6)};DockPanel.SetDock(head,Dock.Top);inside.Children.Add(head);var tools=new Grid{Height=27};DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);
+    int where=i;var s=sections[order[i]];var card=new Border{CornerRadius=new CornerRadius(0,9,9,0),BorderThickness=new Thickness(3,0,0,0),Padding=narrow?new Thickness(12,6,8,9):new Thickness(14,8,12,11),Margin=new Thickness(0,0,0,6),Cursor=Cursors.Hand,Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Focusable=true,FocusVisualStyle=(Style)m.FindResource("OperatorFocus")};var inside=new DockPanel();card.Child=inside;
+    var head=new DockPanel{Margin=new Thickness(0,0,0,6)};DockPanel.SetDock(head,Dock.Top);inside.Children.Add(head);var tools=new Grid{Height=30};DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);
     var take=m.Mini("Take live",()=>Take(where),"Take the first slide of "+s.Name);take.Margin=new Thickness(0);take.MinHeight=26;take.Padding=new Thickness(9,1,9,2);tools.Children.Add(take);
-    var liveBadge=new Border{Background=Accent,CornerRadius=new CornerRadius(4),Padding=new Thickness(9,3,9,4),Visibility=Visibility.Collapsed,HorizontalAlignment=HorizontalAlignment.Right,
-     Child=new TextBlock{Text=LiveLabel,FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=Brushes.Black,VerticalAlignment=VerticalAlignment.Center}};
+    var liveBadge=new Border{Background=Brushes.Transparent,CornerRadius=new CornerRadius(4),Padding=new Thickness(9,3,9,4),Visibility=Visibility.Collapsed,HorizontalAlignment=HorizontalAlignment.Right,
+     Child=new TextBlock{Text=LiveLabel,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Ui.Live,VerticalAlignment=VerticalAlignment.Center}};
     AutomationProperties.SetName(liveBadge,LiveLabel+", "+s.Name);tools.Children.Add(liveBadge);
-    var partName=new TextBlock{Text=s.Name,ToolTip=s.Name,FontWeight=FontWeights.SemiBold,FontSize=14,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,0,8,0)};
+    var partName=new TextBlock{Text=s.Name,ToolTip=s.Name,FontWeight=FontWeights.SemiBold,FontSize=16,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,0,8,0)};
+    var marker=new Border{Width=12,Height=12,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Center,
+     Margin=new Thickness(0,0,9,0),Background=ToneOr(s.Color,"#5B8DEF")};
+    head.Children.Add(marker);
     head.Children.Add(partName);
-    var lines=s.Lines.Select(l=>d.Line(l,capo,numbers)).Where(l=>!l.Empty).ToArray();if(lines.Length>0)inside.Children.Add(new ChartText{Lines=lines,Size=narrow?16:19});else inside.Children.Add(Small("No lines yet. Select this part to type them.",12));
+    var lines=s.Lines.Select(l=>d.Line(l,capo,numbers)).Where(l=>!l.Empty).ToArray();if(lines.Length>0)inside.Children.Add(new ChartText{Lines=lines,Size=narrow?17:19,Ink=DeskInk});else inside.Children.Add(Small("No lines yet. Select this part to type them.",12));
     AutomationProperties.SetName(card,s.Name+", part "+(i+1));card.MouseLeftButtonDown+=(_,e)=>{if(e.ClickCount==1||e.ClickCount==2){Select(where,e.ClickCount==2);e.Handled=true;}};card.KeyDown+=(_,e)=>{if(e.OriginalSource==card&&(e.Key is Key.Enter or Key.Space)){Select(where,true);e.Handled=true;}};card.ContextMenu=PartMenu(p,order,i);
     page.Children.Add(card);cards.Add((i,card,take,liveBadge));
    }
@@ -184,20 +207,46 @@ public partial class MainWindow{
    info(12,new Thickness(2,8,0,0),meta?.Copyright??"",meta?.Publisher??"",meta?.Ccli is{Length:>0} c?"CCLI Song # "+c:"");MarkLive();
   }
   void Welcome(){
-   var box=new StackPanel{MaxWidth=460,Margin=new Thickness(0,60,0,0),HorizontalAlignment=HorizontalAlignment.Center};box.Children.Add(new TextBlock{Text=T("Bring in your charts"),FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=TextMain,Margin=new Thickness(0,0,0,6)});box.Children.Add(Note("Import a chart or start with a blank song."));
+   var box=new StackPanel{MaxWidth=460,Margin=new Thickness(0,60,0,0),HorizontalAlignment=HorizontalAlignment.Center};box.Children.Add(new TextBlock{Text=T("Bring in your charts"),FontSize=26,FontWeight=FontWeights.SemiBold,Foreground=TextMain,Margin=new Thickness(0,0,0,6)});box.Children.Add(Note("Import a chart or start with a blank song."));
    var row=new WrapPanel{Margin=new Thickness(0,8,0,0)};row.Children.Add(Primary(m.Mini("Import charts…",Import)));row.Children.Add(m.Mini("New song…",NewSong));row.Children.Add(m.Mini("Paste a chart…",Paste));box.Children.Add(row);page.Children.Add(box);
   }
   void DrawOrder(Presentation p,Guid[] order){
-   var by=p.Groups.ToDictionary(g=>g.Id);var strip=new WrapPanel{Margin=new Thickness(0,2,0,10)};AutomationProperties.SetName(strip,"Song order");page.Children.Add(strip);
+   var by=p.Groups.ToDictionary(g=>g.Id);
+   var orderBar=new DockPanel{Margin=new Thickness(0,3,0,5)};
+   var strip=new WrapPanel();
+   AutomationProperties.SetName(strip,T("Song order"));
+   // Show whole visits, including repeated parts. Only unusually long orders
+   // need a dedicated scroll area, leaving room for the chart underneath.
+   FrameworkElement run=strip;
+   if(order.Length>12){
+    var overflow=new ScrollViewer{Content=strip,MaxHeight=105,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+     VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
+    overflow.Loaded+=(_,_)=>{
+     if(at<0||at>=strip.Children.Count)return;
+     var button=(Button)strip.Children[at];
+     double bottom=button.TranslatePoint(new Point(0,button.ActualHeight),strip).Y;
+     if(bottom>overflow.ViewportHeight)overflow.ScrollToVerticalOffset(bottom-overflow.ViewportHeight+3);
+    };
+    run=overflow;
+   }
+   page.Children.Add(orderBar);
    for(int i=0;i<order.Length;i++){
-    int here=i;var g=by[order[i]];var tone=CueTone(ToneOr(g.Color,"#5B8DEF"));var chip=new Button{Content=new TextBlock{Text=g.Name,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=TextMain},Background=tone,BorderBrush=tone,BorderThickness=new Thickness(2),MinHeight=27,Padding=new Thickness(7,0,7,1),Margin=new Thickness(0,0,4,4),AllowDrop=!Fixed||!InService,ToolTip="Go to "+g.Name+". Drag to move it. Right-click for more.",ContextMenu=PartMenu(p,order,i)};AutomationProperties.SetName(chip,$"Go to {g.Name}, part {i+1}");
+    int here=i;var g=by[order[i]];var tone=ToneOr(g.Color,"#5B8DEF");var chip=new Button{
+     Content=new TextBlock{Text=g.Name,FontSize=13,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=CueInk(tone)},
+     Background=tone,BorderBrush=Brushes.Transparent,BorderThickness=new Thickness(2),
+     MinHeight=30,MaxWidth=194,Padding=new Thickness(narrow?6:8,1,narrow?6:8,2),Margin=new Thickness(0,0,5,4),
+     AllowDrop=!Fixed||!InService,ToolTip="Go to "+g.Name+". Drag to move it. Right-click for more.",ContextMenu=PartMenu(p,order,i)};AutomationProperties.SetName(chip,$"Go to {g.Name}, part {i+1}");
     chip.Click+=(_,_)=>{Select(here,false);cards.FirstOrDefault(c=>c.At==here).Card?.BringIntoView();};Point down=default;chip.PreviewMouseLeftButtonDown+=(_,e)=>down=e.GetPosition(chip);
     chip.PreviewMouseMove+=(_,e)=>{if(e.LeftButton!=MouseButtonState.Pressed||!DragDistance(down,e.GetPosition(chip)))return;DragGhost.Run(chip,chip,new DataObject(OrderDrag,here),DragDropEffects.Move);e.Handled=true;};
     chip.DragOver+=(_,e)=>{e.Effects=e.Data.GetDataPresent(OrderDrag)?DragDropEffects.Move:DragDropEffects.None;if(e.Data.GetData(OrderDrag) is int held&&held!=here)DropMark.Show(chip,held<here?DropSide.Right:DropSide.Left);else DropMark.Clear();e.Handled=true;};chip.DragLeave+=(_,_)=>DropMark.Clear();
     chip.Drop+=(_,e)=>{DropMark.Clear();e.Handled=true;if(e.Data.GetData(OrderDrag) is int from&&from!=here)m.Dispatcher.BeginInvoke(()=>Move(from,here));};strip.Children.Add(chip);orderButtons.Add(chip);
    }
    var add=m.IconButton("\uE710","Add a part",()=>{},11);var menu=new ContextMenu{PlacementTarget=add,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};foreach(var g in p.Groups)menu.Items.Add(m.Item(g.Name,()=>Again(g.Id)));if(p.Groups.Length>0)menu.Items.Add(new Separator());
-   menu.Items.Add(Sub(T("New part"),new[]{"Intro","Verse","Pre-Chorus","Chorus","Bridge","Instrumental","Tag","Ending"}.Select(n=>(object)m.Item(n,()=>NewPart(n=="Verse"?NextVerse(p):n)))));add.Click+=(_,_)=>menu.IsOpen=true;strip.Children.Add(add);
+   menu.Items.Add(Sub(T("New part"),new[]{"Intro","Verse","Pre-Chorus","Chorus","Bridge","Instrumental","Tag","Ending"}.Select(n=>(object)m.Item(n,()=>NewPart(n=="Verse"?NextVerse(p):n)))));add.Click+=(_,_)=>menu.IsOpen=true;
+   DockPanel.SetDock(add,Dock.Right);
+   add.VerticalAlignment=VerticalAlignment.Top;
+   orderBar.Children.Add(add);
+   orderBar.Children.Add(run);
   }
   static string NextVerse(Presentation p){for(int i=1;;i++)if(p.Groups.All(g=>!g.Name.Equals("Verse "+i,StringComparison.OrdinalIgnoreCase)))return "Verse "+i;}
   internal void Again(Guid group){if(Now is Presentation p){var order=Order(p).ToList();int to=Math.Min(order.Count,at+1);order.Insert(to,group);SetOrder(order.ToArray(),to,p.Groups.Single(g=>g.Id==group).Name+" added to the order.");}}
@@ -207,12 +256,15 @@ public partial class MainWindow{
    var menu=new ContextMenu();var g=p.Groups.Single(x=>x.Id==order[i]);menu.Items.Add(m.Item(T("Edit lines"),()=>Select(i,true)));menu.Items.Add(m.Item(T("Repeat"),()=>SetOrder([..order[..(i+1)],order[i],..order[(i+1)..]],i+1,g.Name+" repeats.")));menu.Items.Add(m.Item(T("Make a separate copy"),()=>Separate(i)));
    var up=m.Item(T("Move earlier"),()=>Move(i,i-1));up.IsEnabled=i>0;var down=m.Item(T("Move later"),()=>Move(i,i+1));down.IsEnabled=i<order.Length-1;menu.Items.Add(up);menu.Items.Add(down);menu.Items.Add(new Separator());var drop=m.Item(T("Leave out"),()=>Remove(i));drop.IsEnabled=order.Length>1;menu.Items.Add(drop);return menu;
   }
-  internal void Select(int i,bool type){if(!Settle())return;at=i;if(type)sideTab=0;StylePick();DrawSide();if(type)LineBox?.Focus();}
+  internal void Select(int i,bool type){if(!Settle())return;StopFollowingChart();at=i;if(type)sideTab=0;StylePick();DrawSide();if(type)LineBox?.Focus();}
   void StylePick(){
    int current=LiveAt();foreach(var (i,card,_,_) in cards){
-    bool live=current==i;card.BorderBrush=live?Accent:i==at?FocusBlue:Panel;
+    bool live=current==i;
+    card.BorderBrush=live?Ui.Live:i==at?Ui.Sky:Ui.Line;
+    card.Background=i==at?Ui.Panel:Brushes.Transparent;
     string state=live?LiveLabel:i==at?T("Selected"):"";AutomationProperties.SetItemStatus(card,state);
-    if(i<orderButtons.Count){var chip=orderButtons[i];chip.BorderBrush=live?Accent:i==at?FocusBlue:chip.Background;AutomationProperties.SetItemStatus(chip,state);}
+    if(i<orderButtons.Count){var chip=orderButtons[i];
+     chip.BorderBrush=live?Ui.Live:i==at?Ui.Text:Brushes.Transparent;AutomationProperties.SetItemStatus(chip,state);}
    }
   }
   // ---- Live ----
@@ -232,7 +284,9 @@ public partial class MainWindow{
       part>=visibleOrder.Length||visibleOrder[part]!=expected||part==LiveAt())return;
    var sequence=m.engine.Sequence;
    for(int i=0;i<sequence.Count;i++)if(sequence[i].GroupIndex==part&&Available(sequence[i])){
-    m.ManualTake(i);MarkLive();return;
+    m.ManualTake(i);
+    if(LiveAt()==part)followChart=true;
+    MarkLive();return;
    }
    throw new InvalidOperationException("Add this song to the service to take it live.");
   });
@@ -254,6 +308,7 @@ public partial class MainWindow{
     AutomationProperties.SetName(take,label);take.ToolTip=label;
    }
    StylePick();
+   RevealLivePart();
   }
   void OnStage()=>Do(()=>{var name=Reading=="Numbers"?"Chart numbers":Now?.Chart?.Capo>0?"Chart + capo":"Chart";m.engine.Execute(new CueAction(ActionKind.SetStage,Argument:name));Say($"The stage screen now shows the {name} layout.");});
   // ---- Part and song details ----
@@ -264,17 +319,26 @@ public partial class MainWindow{
   void DrawPart(Presentation p){
    var order=Order(p);if(order.Length==0)return;var d=SongCharts.Open(p);var s=d.Sections.Single(x=>x.Id==order[at]);var name=Field("Part name",s.Name);var before=s.Lines.Select(l=>ChartMusic.Write(ChartMusic.Move(ChartMusic.Parse(l),d.Key,d.Target))).ToArray();
    side.Children.Add(Label(d.Target==""?"Lines":string.Format(T("Lines, with chords in {0}"),d.Target)));var box=LineBox=new TextBox{Text=string.Join("\n",before),AcceptsReturn=true,FontFamily=new FontFamily("Consolas"),FontSize=14,MinHeight=120,MaxHeight=264,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalContentAlignment=VerticalAlignment.Top};AutomationProperties.SetName(box,"Chart lines");side.Children.Add(box);
-   var nudge=new DockPanel{Margin=new Thickness(0,6,0,0)};var later=m.IconButton("\uE76C","Move the chord at the cursor one letter right (Alt+Right)",()=>Nudge(1));var sooner=m.IconButton("\uE76B","Move the chord at the cursor one letter left (Alt+Left)",()=>Nudge(-1));DockPanel.SetDock(sooner,Dock.Left);DockPanel.SetDock(later,Dock.Left);nudge.Children.Add(sooner);nudge.Children.Add(later);var tip=Small("Move chord",11);tip.Margin=new Thickness(4,0,0,0);nudge.Children.Add(tip);side.Children.Add(nudge);
+   var nudge=new DockPanel{Margin=new Thickness(0,6,0,0)};var later=m.IconButton("\uE76C","Move the chord at the cursor one letter right (Alt+Right)",()=>Nudge(1));var sooner=m.IconButton("\uE76B","Move the chord at the cursor one letter left (Alt+Left)",()=>Nudge(-1));DockPanel.SetDock(sooner,Dock.Left);DockPanel.SetDock(later,Dock.Left);nudge.Children.Add(sooner);nudge.Children.Add(later);
+   var faces=new StackPanel();nudge.Children.Add(PreviewJump(faces));
+   var tip=Small("Move chord",12);tip.Margin=new Thickness(8,0,0,0);nudge.Children.Add(tip);side.Children.Add(nudge);
    box.ToolTip=T("Type [G]word to put G over that word. A line with only chords and bars is for the band, and the audience never sees it.");AutomationProperties.SetHelpText(box,(string)box.ToolTip);
-   if(order.Count(x=>x==s.Id)>1){var repeated=Note("Changes apply to every repeat.");repeated.Foreground=Warn;repeated.ToolTip=T("This part is used more than once, and every copy changes together. Right-click it to make a separate copy.");side.Children.Add(repeated);}
-   var keep=Primary(m.Mini("Save part",()=>Settle(),"Save part (Ctrl+Enter)"));var drop=m.Mini("Cancel",()=>{pending=null;DrawSide();Say("");});keep.IsEnabled=drop.IsEnabled=false;editActions.Children.Add(keep);editActions.Children.Add(drop);side.Children.Add(Label("Slides"));var faces=new WrapPanel();side.Children.Add(faces);
+   if(order.Count(x=>x==s.Id)>1){var repeated=Note("Changes apply to every repeat.");repeated.Foreground=Ui.Sky;repeated.ToolTip=T("This part is used more than once, and every copy changes together. Right-click it to make a separate copy.");side.Children.Add(repeated);}
+   var keep=Primary(m.Mini("Save part",()=>Settle(),"Save part (Ctrl+Enter)"));var drop=m.Mini("Cancel",()=>{pending=null;DrawSide();Say("");});keep.IsEnabled=drop.IsEnabled=false;editActions.Children.Add(keep);editActions.Children.Add(drop);
+   var review=ReviewControl(box,before);
+   side.Children.Add(Label("Audience",14));
+   side.Children.Add(faces);
+   string[] prepare(){
+    var lines=review.Draft.Prepare(box.Text);
+    review.Refresh(lines);return lines;
+   }
    void validate(){
     foreach(var line in box.Text.Replace("\r","").Split('\n'))if(ChartMusic.BadBrackets(line))throw new InvalidDataException("Close each chord bracket, like [G]: "+line.Trim());if(name.Text.Trim()=="")throw new InvalidDataException("Give this part a name.");
     }
    Presentation made(){
     validate();
     // Lines nobody touched keep the exact chord names they were written with.
-    var now=box.Text.Replace("\r","").Split('\n').Select(l=>l.Trim()).ToArray();var spare=before.Select((l,i)=>(l,i)).ToList();var lines=now.Select(l=>{int k=spare.FindIndex(x=>x.l==l);if(k>=0){var raw=s.Lines[spare[k].i];spare.RemoveAt(k);return raw;}return d.Key==""?l:ChartMusic.Write(ChartMusic.Move(ChartMusic.Parse(l),d.Target,d.Key));}).ToArray();
+    var now=prepare();var spare=before.Select((l,i)=>(l,i)).ToList();var lines=now.Select(l=>{int k=spare.FindIndex(x=>x.l==l);if(k>=0){var raw=s.Lines[spare[k].i];spare.RemoveAt(k);return raw;}return d.Key==""?l:ChartMusic.Write(ChartMusic.Move(ChartMusic.Parse(l),d.Target,d.Key));}).ToArray();
     var title=name.Text.Trim();return SongCharts.Save(p,d with{Sections=d.Sections.Select(x=>x.Id==s.Id?x with{Name=title,Color=title==s.Name?x.Color:GroupPreset.ColorOf(m.doc,title),Lines=lines}:x).ToArray()});
    }
    var original=string.Join("\n",before);
@@ -283,10 +347,7 @@ public partial class MainWindow{
     faces.Children.Clear();
     foreach(var id in group.CueIds){
      var c=cues[id];bool blank=string.IsNullOrWhiteSpace(SongCharts.Words(c.Visual)?.Value);
-     var face=new Surface{Width=128,Height=72,Checker=true};face.Preview(c);
-     AutomationProperties.SetName(face,blank?T("Band only"):c.Name);
-     var cell=new Grid{Margin=new Thickness(0,0,6,6)};cell.Children.Add(face);
-     if(blank){var t=Small("Band only",12);t.HorizontalAlignment=HorizontalAlignment.Center;cell.Children.Add(t);}
+     var cell=AudienceSample(c,blank);
      faces.Children.Add(cell);
     }
    }
@@ -295,8 +356,11 @@ public partial class MainWindow{
     // Updating a draft and checking brackets are immediate. Only expensive slide layout waits for typing to pause.
     previewDelay.Stop();pendingPreview=null;
     bool dirty=name.Text!=s.Name||box.Text.Replace("\r","")!=original;
-    keep.IsEnabled=drop.IsEnabled=dirty;pending=dirty?()=>Put(made(),name.Text.Trim()+" saved."):null;
-    if(!dirty){Say("");updatePreview(p);return;}
+    keep.IsEnabled=drop.IsEnabled=dirty;pending=dirty?()=>{
+     var next=made();var held=prepare().Any(row=>ChartAudience.Reviewable(row).Any());
+     Put(next,held?T("Part saved. Unchecked words stay on stage."):name.Text.Trim()+" saved.");
+    }:null;
+    if(!dirty){review.Refresh(before);Say("");updatePreview(p);return;}
     try{validate();}catch(InvalidDataException e){invalid(e);return;}
     Say("Not saved yet.");
     pendingPreview=()=>{
@@ -305,6 +369,7 @@ public partial class MainWindow{
     };
     previewDelay.Start();
    }
+   review.Draft.Reviewed=()=>{review.Refresh(review.Draft.Prepare(box.Text));look();};
    name.TextChanged+=(_,_)=>look();box.TextChanged+=(_,_)=>look();box.PreviewKeyDown+=(_,e)=>{var key=e.Key==Key.System?e.SystemKey:e.Key;if(Keyboard.Modifiers==ModifierKeys.Alt&&(key is Key.Left or Key.Right)){Nudge(key==Key.Left?-1:1);e.Handled=true;}else if(key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.Control){Settle();e.Handled=true;}};updatePreview(p);
   }
   internal void Nudge(int by){if(LineBox is not TextBox box)return;box.Focus();var text=box.Text;if(ChartMusic.Nudge(text,box.CaretIndex,by) is not (string,int) made){Say("Put the cursor in a chord first, then move it.",true);return;}if(made.Item1==text){Say("That chord cannot move any further that way.",true);return;}box.Text=made.Item1;box.CaretIndex=made.Item2;}
@@ -368,7 +433,7 @@ public partial class MainWindow{
   }
   internal void Add(Presentation p,string said){p=m.Colored(p);var next=m.doc with{Library=[..m.doc.Library,p]};if(InService&&!Fixed)next=ServicePlanner.WithPlaylist(next,ServicePlanner.Insert(next.Playlists.Single(x=>x.Id==m.playlist),[p],int.MaxValue));pending=null;m.Rebase(next);Open(p.Id);Say(said);}
   void NewSong()=>Do(()=>{if(!Settle()||m.Prompt("Song title",T("New song"),action:"Create song") is not string title||title.Trim()=="")return;var c=new Cue(Guid.NewGuid(),"Verse 1",Scene.Text(""),[]);Add(new(Guid.NewGuid(),title.Trim(),[c],[new(Guid.NewGuid(),"Verse 1","#3972BD",[c.Id])],[],null,Chart:new()),"Type the first part at the right.");LineBox?.Focus();});
-  void Paste()=>Do(()=>{if(!Settle()||m.Prompt("Paste chart","",true,"Add chart","Place chords above the words or inside [brackets].") is not string text||text.Trim()=="")return;Add(SongCharts.FromText(ChartPdf.Plain(text),text.Trim().Split('\n')[0].Trim()),"The pasted chart is ready.");});
+  void Paste()=>Do(()=>{if(!Settle()||m.Prompt("Paste chart","",true,"Add chart","Place chords above the words or inside [brackets].") is not string text||text.Trim()=="")return;bool held=false;var added=SongCharts.FromText(ChartPdf.Plain(text),text.Trim().Split('\n')[0].Trim(),held:_=>held=true);Add(added,"The pasted chart is ready.");if(held)ReportImport(T("Chart added. Review the stage-only words."),[ChartAudience.Guidance]);});
   // ---- Saving copies ----
   (Presentation Song,Guid[] Order)[] Set(){var by=m.doc.Library.ToDictionary(p=>p.Id);return InService?Rundown.ResolveEntries(m.doc,Service).Select(e=>(by[e.PresentationId],ServicePlanner.Sequence(by[e.PresentationId],e))).ToArray():Now is Presentation p?[(p,Order(p))]:[];}
   static string Safe(string s){var t=string.Concat(s.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'-':c)).Trim();return t==""?"Chart":t;}
@@ -429,10 +494,10 @@ public partial class MainWindow{
   }
   void Keys_(object sender,KeyEventArgs e){
    var key=e.Key==Key.System?e.SystemKey:e.Key;
-   if(TrySaveShortcut(key,Keyboard.Modifiers,e.IsRepeat)){e.Handled=true;return;}
+   if(SongNavigation(key,Keyboard.Modifiers)||TrySaveShortcut(key,Keyboard.Modifiers,e.IsRepeat)){e.Handled=true;return;}
    bool ctrl=Keyboard.Modifiers==ModifierKeys.Control,typing=Keyboard.FocusedElement is TextBox;Action? run=ctrl&&key==Key.P?Print:key==Key.F11?Perform:null;
    if(run==null&&!typing)run=ctrl&&key==Key.Z?()=>Do(m.UndoDraft):ctrl&&key==Key.Y?()=>Do(m.RedoDraft):null;
-   if(run==null&&key==Key.Escape&&!(Keyboard.FocusedElement is ComboBox{IsDropDownOpen:true}or ComboBoxItem))run=pending!=null?()=>{pending=null;DrawSide();Say("");songs.Focus();}:typing?()=>songs.Focus():()=>Do(Close);
+   if(run==null&&key==Key.Escape&&!(Keyboard.FocusedElement is ComboBox{IsDropDownOpen:true}or ComboBoxItem))run=pending!=null?()=>{pending=null;DrawSide();Say("");if(narrow)browse.Focus();else songs.Focus();}:typing?()=>{if(narrow)browse.Focus();else songs.Focus();}:()=>Do(Close);
    if(run==null&&!typing&&Keyboard.Modifiers==ModifierKeys.None&&Keyboard.FocusedElement is not(ComboBox or ComboBoxItem)&&m.engine.State.Current!=null&&!m.browsing&&(key is Key.Right or Key.PageDown or Key.Left or Key.PageUp))run=()=>Do(key is Key.Right or Key.PageDown?m.ManualNext:m.ManualPrevious);
    if(run!=null){run();e.Handled=true;}
   }

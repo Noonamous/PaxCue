@@ -44,12 +44,28 @@ public partial class MainWindow{
    automationFixture=null;calendarArmed=false;runner?.Stop();LoadWorkspace(initial,service);engine.Take(0);
   }
  }
+ // The window of the local input, where nobody sees it. No input is opened.
+ void VerifySoundDelay(){
+  const string title="Local audio input";var kept=sessionPrefs;
+  try{
+   AudioInputPanel();var w=Opened(title);var delay=Named<Slider>(w,T("Sound delay"));
+   bool says(string text)=>Within<TextBlock>(w).Any(t=>t.Shown()&&t.Text==text);
+   Must(audioInput.Paced,"the local input runs without a clock and a reserve");
+   Must(audioInput.Delay==0&&delay.Value==0&&says("0 ms"),"the sound delay begins with "+delay.Value+" ms");
+   for(int i=0;i<6;i++)Slider.IncreaseSmall.Execute(null,delay); // An arrow key.
+   Must(delay.Value==120&&audioInput.Delay==120&&says("120 ms"),"six steps of the sound delay make "+delay.Value+" ms");
+   w.UpdateLayout();SaveWindow("audio-input.png",w);double over=Within<ScrollViewer>(w).First().ScrollableHeight;Must(over==0,"the audio input window is "+over+" too short");
+   w.Close();Must(sessionPrefs.SoundDelay==120,"the sound delay is not remembered");
+   // The next time PaxCue is opened.
+   audioInput.Delay=0;AudioInputPanel();w=Opened(title);Must(Named<Slider>(w,T("Sound delay")).Value==120&&audioInput.Delay==120&&says("120 ms"),"the remembered sound delay is not used");w.Close();
+  }finally{sessionPrefs=kept;audioInput.Delay=0;}
+ }
  string VerifyCaptureInterface(){
   if(!verify||liveStream!=null||recorder!=null)throw new InvalidOperationException("An idle verification workspace is required.");
   var before=engine.State;var capture=recordingTarget;var grant=cueRecording;var connection=cueStream;
-  RecordingSettings();ShowStreamSetup("");CueCapturePanel();
+  RecordingSettings();ShowStreamSetup("");CueCapturePanel();VerifySoundDelay();
   Must(recorder==null&&liveStream==null&&ReferenceEquals(before,engine.State)&&capture==recordingTarget&&grant==cueRecording&&connection==cueStream,"setup changed live state or capture approval");
-  return "Stage privacy, URL validation, no publication, unchanged grants and recording destination verified.";
+  return "Stage privacy, URL validation, no publication, unchanged grants, recording destination and sound delay verified.";
  }
  async Task<string> VerifyTimerInterface(){
   if(!verify)throw new InvalidOperationException("An isolated timer workspace is required.");

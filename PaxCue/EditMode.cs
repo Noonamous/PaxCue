@@ -10,26 +10,65 @@ public partial class MainWindow{
  bool Discard(string what)=>verify||MessageBox.Show(this,$"Discard your changes to {what}?","Discard changes",MessageBoxButton.YesNo,MessageBoxImage.None,MessageBoxResult.No)==MessageBoxResult.Yes;
  // Every slide of the presentation can be edited in one visit. Saving is one undoable change.
  VisualEditor? classic;
+ static void DraftPosition(TextBlock label,int position,int total,int changed){
+  var number=string.Format(T("Slide {0} of {1}"),position,total);
+  var count=string.Format(T("{0} changed"),changed);
+  label.Text=changed>0?$"{position} / {total}   {count}":number;
+  label.ToolTip=changed>0?number+"   "+count:number;
+ }
  void OpenEditMode(Occurrence occurrence){
   if(activeEditorMode!=null)return;
   var p=doc.Library.Single(x=>x.Id==occurrence.Presentation);var cue=p.Cues.Single(c=>c.Id==occurrence.CueId);var authors=new Dictionary<Guid,SceneAuthor>();
   var (mode,body,tools,where)=OpenMode(p.Title,true);MarkTool("Edit");modeSong=p.Id;var details=new Dictionary<Guid,Cue>();var song=p;var editor=new VisualEditor(this,cue.Visual);classic=editor;authors[cue.Id]=editor.Author;editor.SetBehind(SlidePicture.Behind(cue),occurrence);
-  var list=new ListBox{Background=Panel,BorderThickness=new Thickness(0),AllowDrop=true};AutomationProperties.SetName(list,"Slides");ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);var surfaces=new Dictionary<Guid,Surface>();var names=new Dictionary<Guid,TextBlock>();var closed=new HashSet<Guid>();var past=new Stack<Presentation>();bool filled=false;Button? putBack=null;
+  var list=new ListBox{Background=Ui.Side,BorderThickness=new Thickness(0),AllowDrop=true};AutomationProperties.SetName(list,"Slides");ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);var surfaces=new Dictionary<Guid,Surface>();var names=new Dictionary<Guid,TextBlock>();var closed=new HashSet<Guid>();var past=new Stack<Presentation>();bool filled=false;Button? putBack=null;
   // Slides are listed in song order. Adding, moving and removing them is part of the same save as the artwork.
   IEnumerable<(Cue Cue,Group? Group)> order(){var seen=new HashSet<Guid>();foreach(var g in song.Groups)foreach(var id in g.CueIds)if(seen.Add(id)&&song.Cues.FirstOrDefault(c=>c.Id==id) is Cue c)yield return(c,g);foreach(var c in song.Cues)if(seen.Add(c.Id))yield return(c,null);}
-  Scene shown(Cue c)=>authors.TryGetValue(c.Id,out var a)?a.Current:c.Visual;string nameOf(Cue c)=>details.TryGetValue(c.Id,out var d)?d.Name:c.Name;
+  Scene shown(Cue c)=>authors.TryGetValue(c.Id,out var a)?ReferenceEquals(a,editor.Author)?editor.DraftPreview:a.Current:c.Visual;string nameOf(Cue c)=>details.TryGetValue(c.Id,out var d)?d.Name:c.Name;
   Scene? backOf(Cue c)=>SlidePicture.Behind(details.TryGetValue(c.Id,out var d)?d:c);
   void fill(){
    filled=false;list.Items.Clear();surfaces.Clear();names.Clear();Guid? group=null;int n=0;
    foreach(var (c,g) in order()){
     n++;var tone=ToneOr(g?.Color,"#4A4A50");var whole=new StackPanel();
     if(g!=null&&g.Id!=group){
-     var arrow=Icon(closed.Contains(g.Id)?"\uE76C":"\uE70D",9,TextMuted);arrow.Margin=new Thickness(8,0,7,0);var headRow=new DockPanel{Height=26,Background=Brushes.Transparent,Cursor=Cursors.Hand};headRow.Children.Add(arrow);headRow.Children.Add(new Border{Width=9,Height=9,CornerRadius=new CornerRadius(5),Background=tone,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});headRow.Children.Add(new TextBlock{Text=g.Name,FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});headRow.ToolTip="Show or hide the slides in "+g.Name;var id=g.Id;
-     headRow.MouseLeftButtonDown+=(_,e)=>{if(!closed.Remove(id))closed.Add(id);fill();e.Handled=true;};whole.Children.Add(headRow);
+     var arrow=Icon(closed.Contains(g.Id)?"\uE76C":"\uE70D",10,TextMuted);
+     arrow.Margin=new Thickness(0,0,8,0);
+     var headRow=new DockPanel();
+     headRow.Children.Add(arrow);
+     headRow.Children.Add(new Border{Width=11,Height=11,CornerRadius=new CornerRadius(3),Background=tone,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center});
+     headRow.Children.Add(new TextBlock{Text=g.Name,FontSize=14,FontWeight=FontWeights.SemiBold,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
+     var id=g.Id;
+     var toggle=Ui.Named(new Button{Content=headRow,HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(6,4,6,2),
+      BorderThickness=new Thickness(0),Padding=new Thickness(6,4,6,4),Background=Brushes.Transparent},T("Show or hide the slides in")+" "+g.Name);
+     AutomationProperties.SetItemStatus(toggle,closed.Contains(id)?T("Collapsed"):T("Expanded"));
+     toggle.Click+=(_,_)=>{
+      if(!closed.Remove(id))closed.Add(id);
+      fill();
+      list.Focus();
+     };
+     whole.Children.Add(toggle);
     }
-    group=g?.Id;var face=new DockPanel{Margin=new Thickness(4,3,10,5)};var number=Small(n.ToString(),11,TextMuted);number.Width=22;number.TextAlignment=TextAlignment.Right;number.Margin=new Thickness(0,1,7,0);number.VerticalAlignment=VerticalAlignment.Top;DockPanel.SetDock(number,Dock.Left);face.Children.Add(number);var name=Small(nameOf(c),11,TextMuted);name.TextTrimming=TextTrimming.CharacterEllipsis;VisualEditor.TextTip(name);name.Margin=new Thickness(1,3,0,0);DockPanel.SetDock(name,Dock.Bottom);face.Children.Add(name);names[c.Id]=name;
-    var s=new Surface{Checker=true,Height=82,Width=146};surfaces[c.Id]=s;s.Behind=backOf(c);s.Preview(shown(c).Seen());var edge=new Border{BorderThickness=new Thickness(2),BorderBrush=Brushes.Transparent,CornerRadius=new CornerRadius(5),Padding=new Thickness(1),Child=s,HorizontalAlignment=HorizontalAlignment.Left,Width=152};face.Children.Add(edge);if(g!=null&&closed.Contains(g.Id))face.Visibility=Visibility.Collapsed;whole.Children.Add(face);
-    var item=new ListBoxItem{Content=whole,Tag=c.Id,Padding=new Thickness(0),Style=(Style)Resources["SlideItem"]};AutomationProperties.SetName(item,nameOf(c));item.Selected+=(_,_)=>{edge.BorderBrush=FocusBlue;number.Foreground=TextMain;};item.Unselected+=(_,_)=>{edge.BorderBrush=Brushes.Transparent;number.Foreground=TextMuted;};list.Items.Add(item);
+    group=g?.Id;
+    var face=new DockPanel{Margin=new Thickness(10,2,10,8)};
+    var label=new DockPanel{Margin=new Thickness(4,3,4,0)};
+    DockPanel.SetDock(label,Dock.Bottom);
+    face.Children.Add(label);
+    var number=Small(n.ToString(),12,TextMuted);
+    number.Margin=new Thickness(0,0,9,0);
+    label.Children.Add(number);
+    var name=Small(nameOf(c),13,Ui.Text);
+    name.TextTrimming=TextTrimming.CharacterEllipsis;
+    VisualEditor.TextTip(name);
+    label.Children.Add(name);
+    names[c.Id]=name;
+    var s=new Surface{Checker=true};
+    surfaces[c.Id]=s;
+    s.Behind=backOf(c);
+    s.Preview(shown(c).Seen());
+    var edge=new Border{BorderThickness=new Thickness(2),BorderBrush=Brushes.Transparent,CornerRadius=new CornerRadius(8),Padding=new Thickness(2),Child=new DesignPreview(s)};
+    face.Children.Add(edge);
+    if(g!=null&&closed.Contains(g.Id))face.Visibility=Visibility.Collapsed;
+    whole.Children.Add(face);
+    var item=new ListBoxItem{Content=whole,Tag=c.Id,Padding=new Thickness(0),Style=(Style)Resources["SlideItem"]};AutomationProperties.SetName(item,nameOf(c));item.Selected+=(_,_)=>{edge.BorderBrush=Ui.Sky;number.Foreground=name.Foreground=Ui.Sky;};item.Unselected+=(_,_)=>{edge.BorderBrush=Brushes.Transparent;number.Foreground=TextMuted;name.Foreground=Ui.Text;};list.Items.Add(item);
    }
    list.SelectedItem=list.Items.OfType<ListBoxItem>().First(i=>Equals(i.Tag,cue.Id));filled=true;if(putBack!=null)putBack.IsEnabled=past.Count>0;
   }
@@ -52,12 +91,21 @@ public partial class MainWindow{
   songPage.Children.Add(Label("Show copyright on"));var policies=new[]{("None","No slides"),("First","First slide"),("Last","Last slide"),("All","Every slide")};var policy=new ComboBox{ItemsSource=policies.Select(x=>x.Item2).ToArray(),SelectedIndex=Math.Max(0,Array.FindIndex(policies,x=>x.Item1==m.CreditPolicy))};AutomationProperties.SetName(policy,"Show copyright on");policy.SelectionChanged+=(_,_)=>{meta(x=>x with{CreditPolicy=policies[policy.SelectedIndex].Item1});place();};songPage.Children.Add(policy);
   songPage.Children.Add(Label("Default transition"));var usual=new ComboBox{ItemsSource=TransitionNames,SelectedItem=p.Transition is SlideTransition st?Motions.Label(st.Kind):TransitionNames[0]};AutomationProperties.SetName(usual,"Default transition for this presentation");usual.SelectionChanged+=(_,_)=>{song=song with{Transition=usual.SelectedIndex<=0?null:new(Motions.Transitions[usual.SelectedIndex-1].Kind,song.Transition?.Seconds??.6)};place();};songPage.Children.Add(usual);text(songPage,"Default transition seconds",(p.Transition?.Seconds??.6).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture),t=>{if(song.Transition!=null&&double.TryParse(t,System.Globalization.CultureInfo.InvariantCulture,out var n)&&n is >=0 and <=10)song=song with{Transition=song.Transition with{Seconds=n}};});editor.SetPresentation(songPage);
   void showDetails(){filling=true;try{var c=detail();cueName.Text=c.Name;transition.SelectedItem=TransitionName(c);seconds.Text=c.TransitionSeconds.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);note.Text=c.Notes;}finally{filling=false;}}
-  void place(){int n=order().Select((x,i)=>(x.Cue.Id,i)).First(x=>x.Id==cue.Id).i;int changed=changes();where.Text=$"Slide {n+1} of {song.Cues.Length}"+(changed>0?$"   {changed} changed":"");}
+  void place(){
+   int n=order().Select((x,i)=>(x.Cue.Id,i)).First(x=>x.Id==cue.Id).i;
+   int changed=changes();
+   if(!slideChanged(cue.Id)&&!editor.DraftPreview.Elements.SequenceEqual(editor.Author.Current.Elements))changed++;
+   DraftPosition(where,n+1,song.Cues.Length,changed);
+  }
   void go(Cue next){if(!authors.TryGetValue(next.Id,out var a))authors[next.Id]=a=new SceneAuthor(next.Visual);var previous=cue;cue=next;editor.SetBehind(backOf(next),occurrence);editor.Load(a);if(surfaces.TryGetValue(previous.Id,out var old)&&authors.TryGetValue(previous.Id,out var was))old.Preview(was.Current.Seen());showDetails();place();}
   list.SelectionChanged+=(_,_)=>{if(!filled||list.SelectedItem is not ListBoxItem{Tag:Guid id}||id==cue.Id)return;
    if(!editor.TryCommitFields()){list.SelectedItem=list.Items.OfType<ListBoxItem>().FirstOrDefault(row=>row.Tag is Guid oldId&&oldId==cue.Id);return;}
    go(song.Cues.Single(c=>c.Id==id));};
-  editor.Edited+=()=>{if(authors.TryGetValue(cue.Id,out var a)&&ReferenceEquals(a,editor.Author)){if(surfaces.TryGetValue(cue.Id,out var s))s.Preview(a.Current.Seen());place();}};
+  editor.DraftChanged+=()=>{
+   if(!ReferenceEquals(activeEditorMode,mode)||!authors.TryGetValue(cue.Id,out var a)||!ReferenceEquals(a,editor.Author))return;
+   if(surfaces.TryGetValue(cue.Id,out var s))s.Preview(editor.DraftPreview.Seen());
+   place();
+  };
   void change(Presentation next,Cue? open,string said){past.Push(song);song=next;if(open!=null)go(open);fill();place();editor.Say(said);list.ScrollIntoView(list.SelectedItem);}
   void insert(Cue made,string said){
    int at=Array.FindIndex(song.Cues,c=>c.Id==cue.Id)+1;var here=order().First(x=>x.Cue.Id==cue.Id).Group;Cue[] cues=[..song.Cues.Take(at),made,..song.Cues.Skip(at)];
@@ -77,10 +125,14 @@ public partial class MainWindow{
   list.DragOver+=(_,e)=>{if(e.Data.GetDataPresent(slideDrag)){DropMark.Scroll(list,e);if(near(e) is { } n)DropMark.Show(n.Face,n.After?DropSide.Bottom:DropSide.Top);e.Effects=DragDropEffects.Move;}else e.Effects=DragDropEffects.None;e.Handled=true;};list.DragLeave+=(_,_)=>DropMark.Clear();list.Drop+=(_,e)=>{DropMark.Clear();if(e.Data.GetData(slideDrag) is string id&&near(e) is { } n)move(Guid.Parse(id),n.Id,n.After);e.Handled=true;};
   var nav=new DockPanel();var navHead=new DockPanel{Margin=new Thickness(12,6,6,4)};DockPanel.SetDock(navHead,Dock.Top);nav.Children.Add(navHead);var keys=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(keys,Dock.Right);navHead.Children.Add(keys);
   Button key(string glyph,string name,Action run){var b=IconButton(glyph,name,()=>{try{run();}catch(Exception e){editor.Say(e.Message);}});b.Width=28;b.Margin=new Thickness(1,0,1,0);b.Background=b.BorderBrush=Brushes.Transparent;keys.Children.Add(b);return b;}
-  putBack=key("\uE7A7","Put the slides back as they were",restore);key("\uE74D","Remove this slide",remove);key("\uE8C8","Duplicate this slide",twin);key("\uE710","Add a slide",addSlide);var navTitle=Small(T("Slides"),12,TextMain);navTitle.FontWeight=FontWeights.SemiBold;navTitle.VerticalAlignment=VerticalAlignment.Center;navHead.Children.Add(navTitle);
+  putBack=key("\uE7A7","Put the slides back as they were",restore);key("\uE74D","Remove this slide",remove);key("\uE8C8","Duplicate this slide",twin);key("\uE710","Add a slide",addSlide);var navTitle=Small(T("Slides"),16,TextMain);navTitle.FontWeight=FontWeights.SemiBold;navTitle.VerticalAlignment=VerticalAlignment.Center;navHead.Children.Add(navTitle);
   var listMenu=new ContextMenu();foreach(var (label,run) in new (string,Action)[]{("Add a slide",addSlide),("Duplicate this slide",twin),("Remove this slide",remove)}){var i=new MenuItem{Header=T(label)};i.Click+=(_,_)=>{try{run();}catch(Exception e){editor.Say(e.Message);}};listMenu.Items.Add(i);}list.ContextMenu=listMenu;
   list.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Delete){try{remove();}catch(Exception x){editor.Say(x.Message);}e.Handled=true;}else if(e.Key==Key.D&&Keyboard.Modifiers==ModifierKeys.Control){twin();e.Handled=true;}};
   nav.Children.Add(list);fill();editor.SetNavigator(nav);showDetails();place();list.Loaded+=(_,_)=>list.ScrollIntoView(list.SelectedItem);
+  list.SizeChanged+=(_,e)=>{
+   if(e.HeightChanged&&e.NewSize.Height>0&&list.SelectedItem!=null)
+    list.ScrollIntoView(list.SelectedItem);
+  };
   FrameworkElement? view=null;void complete(Scene? scene){
    int count=changes();
    // Cancel keeps the editor open when the operator decides not to discard.
@@ -106,8 +158,18 @@ public partial class MainWindow{
    CloseMode();
   }
   var undo=IconButton("\uE7A7","Undo split or merge",()=>{});tools.Children.Add(undo);var cancel=Mini("Cancel",()=>finish(false));cancel.Margin=new Thickness(8,0,6,0);tools.Children.Add(cancel);var ok=Primary(Mini("Save & return to Show",()=>{try{finish(true);}catch(Exception e){status.Text=e.Message;}}));ok.Margin=new Thickness(0);tools.Children.Add(ok);mode.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.S&&Keyboard.Modifiers==ModifierKeys.Control){try{finish(true);}catch(Exception x){status.Text=x.Message;}e.Handled=true;}};
-  var nav=new WrapPanel{Margin=new Thickness(12,6,12,4)};var navBar=new Border{Background=Panel,BorderBrush=Divider,BorderThickness=new Thickness(0,0,0,1),Child=nav};DockPanel.SetDock(navBar,Dock.Top);body.Children.Add(navBar);
-  var stack=new StackPanel{Margin=new Thickness(12,10,14,18)};var scroll=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};body.Children.Add(scroll);
+  var nav=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(16,10,16,6)};
+  AutomationProperties.SetName(nav,T("Song order"));
+  var navBar=new ScrollViewer{Background=Ui.Side,Content=nav,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
+   VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
+  navBar.PreviewMouseWheel+=(_,e)=>{
+   if(navBar.ScrollableWidth<=0)return;
+   navBar.ScrollToHorizontalOffset(navBar.HorizontalOffset-e.Delta);
+   e.Handled=true;
+  };
+  DockPanel.SetDock(navBar,Dock.Top);
+  body.Children.Add(navBar);
+  var stack=new StackPanel{Margin=new Thickness(18,16,18,26)};var scroll=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};body.Children.Add(scroll);
   Element? lyric(Cue c){var t=c.Visual.Elements.Where(e=>e.Type==ShapeType.Text).ToArray();return t.Length==1&&!t[0].Locked?t[0]:null;}
   Cue withText(Cue c,Element el,string text,ChordMark[] marks,TextStyleSpan[]? styles)=>c with{Visual=c.Visual with{Elements=c.Visual.Elements.Select(x=>x.Id==el.Id?x with{Value=text,Chords=marks,TextStyles=styles}:x).ToArray()}};
   void split(Guid id,Guid element,string whole,int caret){
@@ -130,17 +192,41 @@ public partial class MainWindow{
    foreach(var c in list.ToArray()){
     var group=p.Groups.FirstOrDefault(g=>groupMap[g.Id].Contains(c.Id));
     if(shown!=(group?.Id??Guid.Empty)){
-     shown=group?.Id??Guid.Empty;var tone=CueTone(ToneOr(group?.Color,"#4A4A50"));var ink=TextMain;string called=group?.Name??T("Slides");
-     var section=new StackPanel{Margin=new Thickness(0,0,0,10)};
-     var label=new TextBlock{Text=called,FontSize=14,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,0,0,7)};
-     section.Children.Add(label);stack.Children.Add(section);block=section;
-     int count=group==null?1:groupMap[group.Id].Count;var jump=Mini("",()=>scroll.ScrollToVerticalOffset(Math.Max(0,section.TranslatePoint(new Point(),stack).Y)),"Go to "+called);jump.Content=new TextBlock{Text=called+"  "+count,FontSize=12,Foreground=ink};jump.Background=jump.BorderBrush=tone;jump.Margin=new Thickness(0,0,5,4);nav.Children.Add(jump);
+     shown=group?.Id??Guid.Empty;
+     var tone=ToneOr(group?.Color,"#4A4A50");
+     string called=group?.Name??T("Slides");
+     var section=new StackPanel{Margin=new Thickness(0,0,0,15)};
+     var header=new DockPanel{Margin=new Thickness(0,0,0,7)};
+     header.Children.Add(new Border{Width=12,Height=12,CornerRadius=new CornerRadius(3),Background=tone,Margin=new Thickness(0,0,9,0),VerticalAlignment=VerticalAlignment.Center});
+     header.Children.Add(new TextBlock{Text=called,FontSize=18,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextTrimming=TextTrimming.CharacterEllipsis});
+     section.Children.Add(header);
+     stack.Children.Add(section);
+     block=section;
+     int count=group==null?1:groupMap[group.Id].Count;
+     var jump=Mini("",()=>scroll.ScrollToVerticalOffset(Math.Max(0,section.TranslatePoint(new Point(),stack).Y)),"Go to "+called);
+     jump.Content=new TextBlock{Text=called+"  ("+count+")",FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=CueInk(tone),TextTrimming=TextTrimming.CharacterEllipsis};
+     jump.MaxWidth=220;
+     jump.Background=jump.BorderBrush=tone;
+     jump.MinHeight=31;
+     jump.Margin=new Thickness(0,0,6,4);
+     nav.Children.Add(jump);
     }
-    var textElements=c.Visual.Elements.Where(e=>e.Type==ShapeType.Text).ToArray();var layout=new Grid{Margin=new Thickness(0,0,0,6)};layout.ColumnDefinitions.Add(new());layout.ColumnDefinitions.Add(new(){Width=new GridLength(compact?190:246)});block.Children.Add(layout);var preview=new Surface{Width=compact?180:236,Height=compact?101:133,Checker=true,VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left};Grid.SetColumn(preview,1);layout.Children.Add(preview);preview.Preview(c);
-    var edits=new StackPanel{Margin=new Thickness(0,0,10,0)};layout.Children.Add(edits);var strip=new DockPanel{MinHeight=30};edits.Children.Add(strip);var row=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(row,Dock.Right);strip.Children.Add(row);var heading=Small($"{++slideNumber}   {c.Name}",12,TextMuted);heading.Margin=new Thickness(0,0,8,0);strip.Children.Add(heading);if(textElements.Length==0){edits.Children.Add(Note("This slide has no text. Use Edit to add some."));continue;}
+    var textElements=c.Visual.Elements.Where(e=>e.Type==ShapeType.Text).ToArray();
+    var layout=new Grid{Margin=new Thickness(0,0,0,14)};
+    layout.ColumnDefinitions.Add(new(){Width=new GridLength(2,GridUnitType.Star)});
+    layout.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star),MinWidth=178,MaxWidth=358});
+    block.Children.Add(layout);
+    var preview=new Surface();
+    var screen=new DesignPreview(preview){Margin=new Thickness(8,0,0,0)};
+    AutomationProperties.SetName(preview,T("Audience")+", "+c.Name);
+    Grid.SetColumn(screen,1);
+    layout.Children.Add(screen);
+    preview.Preview(c);
+    var edits=new StackPanel{Margin=new Thickness(0,0,10,0)};layout.Children.Add(edits);var strip=new DockPanel{MinHeight=34};edits.Children.Add(strip);var row=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(row,Dock.Right);strip.Children.Add(row);var heading=Small($"{++slideNumber}   {c.Name}",13,TextMuted);heading.ToolTip=c.Name;heading.Margin=new Thickness(0,0,8,0);strip.Children.Add(heading);if(textElements.Length==0){edits.Children.Add(Note("This slide has no text. Use Edit to add some."));continue;}
     foreach(var el in textElements){
      if(el.Locked)edits.Children.Add(Note("This text is locked. Unlock it in Edit first."));
-     var input=new TextBox{IsReadOnly=el.Locked,Text=ChordSong.FormatInline(el),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=compact?72:104,MaxLength=20000,FontSize=16,VerticalContentAlignment=VerticalAlignment.Top,Background=Ui.Field,Foreground=TextMain};AutomationProperties.SetName(input,$"Lyrics, {group?.Name} {c.Name}");edits.Children.Add(input);
+     var input=new TextBox{IsReadOnly=el.Locked,Text=ChordSong.FormatInline(el),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=74,MaxLength=20000,FontSize=17,Padding=new Thickness(12,8,12,8),VerticalContentAlignment=VerticalAlignment.Top,Background=Ui.Field,Foreground=TextMain};AutomationProperties.SetName(input,$"Lyrics, {group?.Name} {c.Name}");edits.Children.Add(input);
+     if(textElements.Length==1)screen.SizeChanged+=(_,_)=>input.MinHeight=Math.Max(74,screen.ActualHeight-strip.ActualHeight);
      void update(){if(el.Locked)return;int ix=list.FindIndex(x=>x.Id==c.Id);if(ix<0)return;var current=list[ix];var parsed=ChordSong.ParseInline(input.Text);var changed=current with{Visual=current.Visual with{Elements=current.Visual.Elements.Select(x=>x.Id==el.Id?x with{Value=parsed.Text,Chords=parsed.Marks,TextStyles=RichText.Remap(x.Value,parsed.Text,x.TextStyles)}:x).ToArray()}};Workspace.ValidateScene(changed.Visual);list[ix]=changed;touched=true;preview.Preview(changed.Visual);status.Text=T("Unsaved changes");}
      input.TextChanged+=(_,_)=>{try{update();}catch(Exception ex){status.Text=ex.Message;}};
      if(textElements.Length==1&&group!=null&&!el.Locked){
@@ -151,6 +237,7 @@ public partial class MainWindow{
    }
    var orders=p.Groups.ToDictionary(g=>g.Id,g=>g.Name);stack.Children.Add(Heading("Song orders"));foreach(var a in p.Arrangements)stack.Children.Add(Note(a.Name+": "+string.Join(", ",a.GroupIds.Select(g=>orders[g]))));if(p.Arrangements.Length==0)stack.Children.Add(Note("As written."));stack.Children.Add(Note("Splitting or merging inside a group updates every place that group repeats."));scroll.UpdateLayout();scroll.ScrollToVerticalOffset(at);
   }
-  undo.Click+=(_,_)=>{if(steps.TryPop(out var x)){(list,groupMap)=x;render();}};render();status.Text="Edit lyrics here. Chords go in brackets, such as [G], and only show on stage.";
+  undo.Click+=(_,_)=>{if(steps.TryPop(out var x)){(list,groupMap)=x;render();}};render();status.Text=T("[G] Chords stay on stage");
+  status.ToolTip=T("Edit lyrics here. Chords go in brackets, such as [G], and only show on stage.");
  }
 }

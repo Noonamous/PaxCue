@@ -22,6 +22,14 @@ public partial class MainWindow{
  // Exercised by both the integrated verification and --verify --guard. No devices or endpoints.
  async Task<string> VerifyProductionSafety(){
   if(!verify||recorder!=null||liveStream!=null)throw new InvalidOperationException("Capture guard fixture needs an idle verification window.");
+  VerifyCaptureMuteGate();VerifyInputMuteFeedback();VerifyCaptureHold();VerifySustainedIntervals();
+#if !MAC
+  VerifyCaptureWatch();
+  await VerifyNormalStop();
+  await VerifyStreamRoutes();
+  await VerifyCaptureSound();
+#endif
+  var limits=await VerifyRecordingLimits();
   var old=doc;var selected=playlist;var prior=media.Volume;var muted=media.Muted;
   var folder=Directory.CreateDirectory(Path.Combine(VerificationFiles.Folder,"capture-test-"+Guid.NewGuid().ToString("N"))).FullName;
   var path=Path.Combine(folder,"role.avi");
@@ -40,7 +48,8 @@ public partial class MainWindow{
    var audience=new DisplayProfile(Guid.NewGuid(),"House",false);
    var clear=new ClearProfile(Guid.NewGuid(),"Stop tracks and effects",Plane.None,StopAudio:true);
    var effect=new MediaPlaylist(Guid.NewGuid(),"Cue effect",true,false,[new(Guid.NewGuid(),wave)],Effects:true);
-   var show=SampleService() with{Displays=[audience],ClearProfiles=[clear],MediaPlaylists=[effect],MediaPaths=[wave]};
+   var quiet=new ClearProfile(Guid.NewGuid(),"Stop timelines",Plane.None,StopAutomation:true);
+   var show=SampleService() with{Displays=[audience],ClearProfiles=[clear,quiet],MediaPlaylists=[effect],MediaPaths=[wave]};
    LoadWorkspace(show,show.Playlists[0].Id);media.SetVolume(0,true);engine.Take(0);await drain();
    var choice=CaptureChoices().Single(c=>c.Id==audience.Id);
    check(ResolveCaptureTarget(choice)==audience,"approved audience output");
@@ -86,6 +95,20 @@ public partial class MainWindow{
    void starts()=>engine.Execute(new CueAction(ActionKind.StartRecording),new CueAction(ActionKind.StartStream));
    void idle(string stage)=>check(recorder==null&&!recordingOpening&&liveStream==null&&!streamOpening&&
     streamStatus.Text=="Fixture idle"&&!Directory.EnumerateFiles(folder).Any(),stage);
+   // Even the original public preview API must reject a saved SRT URL
+   // before finding a decoder, stopping an input or opening a listener.
+   using(var blockedPreview=new NetworkVideoBus()){
+    foreach(bool listen in new[]{false,true}){
+     bool blocked=false;
+     try{blockedPreview.Start(missing,"srt://127.0.0.1:9000",listen);}
+     catch(InvalidDataException error){blocked=error.Message==ExperimentalSrt.Disabled;}
+     check(blocked&&!blockedPreview.Running&&blockedPreview.Latest==null,"no automatic SRT preview or listener");
+    }
+   }
+   cueStream=stream with{Endpoint="SRT://127.0.0.1:9000"};
+   engine.Execute(new CueAction(ActionKind.StartStream));
+   check(cueStream==null&&pendingStream==0,"a stale SRT approval must be revoked before dispatch");
+   await drain();idle("an SRT cue cannot open an encoder");
    var generation=audioInput.Generation;
    cueStream=stream with{Input=true,InputGeneration=generation};
    engine.Execute(new CueAction(ActionKind.StartStream));
@@ -98,6 +121,11 @@ public partial class MainWindow{
    check(pendingStream==0,"an old input approval cannot attach to a new device generation");
    cueStream=stream;StopAudioInput();
    check(cueStream==stream,"a silent stream does not require an input grant");
+   // The same for a recording.
+   cueRecording=rec with{Input=true,InputGeneration=audioInput.Generation};check(!new AudioPreviewSession(this).CanPreview,"a preview could replace an input that slides may record");
+   engine.Execute(new CueAction(ActionKind.StartRecording));check(pendingRecording>0,"recording start awaits dispatch");
+   StopAudioInput();check(cueRecording==null&&pendingRecording==0,"stopping the input revokes the recording permission for it");await drain();idle("a revoked input cannot open a recording");
+   cueRecording=rec;StopAudioInput();check(cueRecording==rec,"a recording without the input does not require an input grant");
    starts();ForgetCueCapture();
    // Same field values with new identities simulate revocation followed by a new approval.
    cueRecording=rec with{};cueStream=stream with{};await drain();idle("revoked grants stay revoked");
@@ -105,6 +133,18 @@ public partial class MainWindow{
     new CueAction(ActionKind.StartStream),new CueAction(ActionKind.StopStream));
    await drain();idle("stop in same cue supersedes pending start");
    starts();StopAutomation();await drain();idle("stop automation cancels pending capture");
+   // Another list, an edit or a group of layers to clear stops what runs by itself, because that would go on at the wrong place. What a slide has asked for has nothing to do with it.
+   foreach(var (what,act) in new (string,Action)[]{("another list",SetlistView),("an edit",()=>Edit(engine.Sequence[^1],p=>p with{Title=p.Title+" 2"}))}){
+    starts();autoFollow.Arm(engine);act();check(!autoFollow.Armed&&pendingRecording>0&&pendingStream>0&&cueRecording!=null&&cueStream!=null,what+" cancels what a slide has asked for");
+    StopAutomation();await drain();idle("stop automation after "+what);
+   }
+   bool stopped=false,kept=false;autoFollow.Arm(engine);engine.Execute(new CueAction(ActionKind.ClearProfile,Argument:quiet.Id.ToString()));
+   _=Dispatcher.BeginInvoke(new Action(()=>{stopped=!autoFollow.Armed;kept=pendingRecording>0&&pendingStream>0;StopAutomation();}));starts();await drain();
+   check(stopped&&kept,"a group that stops timelines cancels what a slide has asked for");idle("stop automation after a group to clear");
+   // A slide whose recording folder is gone says so.
+   cueRecording=rec with{Folder=Path.Combine(folder,"gone")};engine.Execute(new CueAction(ActionKind.StartRecording));await drain();string gone=T("Recording folder is unavailable. Choose it again.");
+   check(recordingNotes is [{Title:"Recording did not start"} told]&&told.Text==gone&&state.Text==T("Recording did not start")+": "+gone,"a recording folder that is gone: "+state.Text);idle("a recording folder that is gone");
+   ForgetCaptureNotes();cueRecording=rec;
    starts();LoadWorkspace(show,show.Playlists[0].Id);await drain();idle("workspace switch cancels pending capture");
    check(cueRecording==null&&cueStream==null,"workspace cannot inherit permission");
    check(ReferenceEquals(original.Current,engine.State.Current)&&original.TakeSerial==engine.State.TakeSerial,"capture controls never replay a cue");
@@ -154,9 +194,9 @@ public partial class MainWindow{
    StopProgramAudio();check(media.EffectCount==0,"operator stop includes effects");
    engine.Execute(play);LoadWorkspace(show,show.Playlists[0].Id);await drain();
    check(media.EffectCount==0,"a queued effect must not transfer between workspaces");
-   return "capture destination, stage edits, input changes, path conflicts, secondary-window safety keys, pen navigation, queued start cancellation, same-cue stops, silent effect and audio clears, workspace isolation, delayed frame scheduling verified";
+   return "capture destination, stage edits, input changes, path conflicts, secondary-window safety keys, pen navigation, queued start cancellation, same-cue stops, silent effect and audio clears, workspace isolation, delayed frame scheduling, normal and emergency stop verified. "+limits;
   }finally{
-   ForgetCueCapture();StopProgramAudio();media.SetVolume(prior,muted);streamStatus.Text=T("Streaming off");
+   ForgetCueCapture();ForgetCaptureNotes();StopProgramAudio();media.SetVolume(prior,muted);streamStatus.Text=T("Streaming off");
    if(recorder!=null)StopRecording();await recordingFinalize;
    engine.Execute(new CueAction(ActionKind.ClearPlanes,Plane.All));
    LoadWorkspace(old,selected);if(engine.Sequence.Count!=0)engine.Take(0);await drain();

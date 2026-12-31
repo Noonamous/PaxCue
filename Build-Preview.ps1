@@ -1,4 +1,5 @@
 #Requires -Version 7.2
+[CmdletBinding()]
 param([switch]$ManagedOnly, [string]$DotnetRoot = (Join-Path $env:ProgramW6432 'dotnet'))
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -14,7 +15,7 @@ $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
 Set-Location -LiteralPath $root
 if(!(Test-Path -LiteralPath $exe)){throw 'Install the x64 .NET SDK in the standard location.'}
 if(Test-Path -LiteralPath $out){throw 'Use a fresh checkout. Existing output is never overwritten.'}
-foreach($name in 'PaxCue','Studio.Core','Worker'){
+foreach($name in 'PaxCue','PaxCue\Classic','Studio.Core','Worker'){
  foreach($part in 'obj','bin'){if(Test-Path -LiteralPath "$root\$name\$part"){throw 'Build from a fresh source checkout.'}}
 }
 New-Item -ItemType Directory -Path $out,$nuget|Out-Null
@@ -28,4 +29,8 @@ $project=Join-Path $root 'PaxCue\PaxCue.csproj'
 if($LASTEXITCODE){throw 'Offline restore failed. Install the .NET 10 Windows desktop targeting packs and x64 host pack.'}
 & $exe publish $project -c Release -r win-x64 --no-restore --self-contained false -p:NuGetAudit=false -o $build
 if($LASTEXITCODE){throw 'Windows publish failed.'}
-if(!$ManagedOnly){ & "$root\New-Portable.ps1" -DotnetRoot (Split-Path -Parent $exe) }
+. (Join-Path $root 'tests\RuntimePolicy.ps1')
+foreach($name in 'PaxCue','PaxCue.Worker'){
+    Assert-PaxCueRuntimeConfig -Name $name -Text ([IO.File]::ReadAllText((Join-Path $build "$name.runtimeconfig.json")))
+}
+if(!$ManagedOnly){ & "$root\New-Portable.ps1" }

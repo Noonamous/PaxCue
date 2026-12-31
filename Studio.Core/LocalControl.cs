@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 namespace Studio.Core;
 public sealed record ControlCommand(string? Token,string? Command,int? Index=null,string? Name=null,double Seconds=0,string? OccurrenceKey=null);
@@ -9,11 +10,15 @@ public static class ControlCommands{
  public static readonly string[] All=["status","next","previous","take","blackout","clear-slide","clear-all","macro","look","prop","timer-start","timer-stop","timer-add","message","stage-message"];
  public static bool Known(string? command)=>command!=null&&All.Contains(command);
 }
-public sealed record RemoteCue(int Index,string Title,string Section,string Label,bool Selected,bool Live,bool Disabled=false,string? OccurrenceKey=null){
+public sealed record RemoteCue(int Index,string Title,string Section,string Label,bool Selected,bool Live,bool Disabled=false,string? OccurrenceKey=null,
+ [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? SectionColor=null){
  // Match the engine's identity for a particular appearance of a slide, including repeated groups.
  public static string KeyFor(Occurrence o)=>FormattableString.Invariant($"{o.Entry:N}.{o.GroupIndex}.{o.CueIndex}.{o.CueId:N}");
 }
-public sealed record ControlReply(bool Ok,string Message,long Revision=0,string? Current=null,string? Next=null,bool Black=false,string? CurrentText=null,string? NextText=null,string? Timers=null,RemoteCue[]? Cues=null,bool CanControl=true,string? StageMessage=null,string[]? Macros=null,string[]? Looks=null,string[]? Props=null,string[]? PropsUp=null,string? Look=null);
+public sealed record ControlReply(bool Ok,string Message,long Revision=0,string? Current=null,string? Next=null,bool Black=false,string? CurrentText=null,string? NextText=null,string? Timers=null,RemoteCue[]? Cues=null,bool CanControl=true,string? StageMessage=null,string[]? Macros=null,string[]? Looks=null,string[]? Props=null,string[]? PropsUp=null,string? Look=null){
+ [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? CurrentSectionColor { get; init; }
+ [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? NextSectionColor { get; init; }
+}
 public sealed class LocalControl:IDisposable{
  readonly TcpListener listener=new(IPAddress.Loopback,0);readonly CancellationTokenSource stop=new();readonly Func<ControlCommand,CancellationToken,Task<ControlReply>> handle;
  readonly byte[] secret=RandomNumberGenerator.GetBytes(24);

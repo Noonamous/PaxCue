@@ -43,7 +43,7 @@ public partial class MainWindow{
    VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0),Foreground=TextMain};
   testing.Children.Add(testText);
 #if !MAC
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(headline,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(headline);
 #endif
   var filters=new DockPanel{Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(filters,Dock.Top);body.Children.Add(filters);
   var severity=Segments("Severity",["All","Errors","Warnings","Info"],0,_=>{});DockPanel.SetDock(severity,Dock.Left);severity.Margin=new Thickness(0,0,10,0);filters.Children.Add(severity);var search=new TextBox{ToolTip=T("Filter by slide, file, font or issue")};System.Windows.Automation.AutomationProperties.SetName(search,"Filter issues");var box=new Grid();box.Children.Add(search);var hintText=new TextBlock{Text=T("Filter issues"),Foreground=TextMuted,Margin=new Thickness(15,0,0,0),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};search.TextChanged+=(_,_)=>hintText.Visibility=search.Text==""?Visibility.Visible:Visibility.Collapsed;box.Children.Add(hintText);filters.Children.Add(box);
@@ -155,6 +155,9 @@ public partial class MainWindow{
     var report=verification?PreflightReport.Analyze(source,screens,fonts,now,scopeId):await Task.Run(()=>PreflightReport.Analyze(source,screens,fonts,now,scopeId));
     if(closed||ticket!=generation)return;
     if(!ReferenceEquals(source,doc)||pl!=playlist){invalidate();return;}
+#if !MAC
+    report=[..report,..ComputerIssues()];
+#endif
     captured=source;capturedPlaylist=pl;stamp=now;issues=noOutput?[..report,new(IssueSeverity.Info,"Output","No output windows are open.")]:report;
     total();checkedAt.Text=T("Checked at")+" "+now.ToString("t");
     save.IsEnabled=test.IsEnabled=true;filter();

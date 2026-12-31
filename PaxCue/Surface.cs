@@ -47,7 +47,8 @@ public sealed partial class Surface:DrawnElement {
     if(gone.Length>0)leaving[p]=(new Scene(scene.Name,gone),born.GetValueOrDefault(p,double.NegativeInfinity),clock(),old);
    }
   }
-  foreach(var p in s.Layers.Keys)if(old==null||!ReferenceEquals(old.Layers.GetValueOrDefault(p),s.Layers[p]))born[p]=clock();
+  // A corrected slide keeps its age. Its words must not fade or fly in again.
+  if(old==null||s.ReviseSerial==old.ReviseSerial)foreach(var p in s.Layers.Keys)if(old==null||!ReferenceEquals(old.Layers.GetValueOrDefault(p),s.Layers[p]))born[p]=clock();
   snapshot=s;preview=null;routeMask=route;sceneMotion.Interval=TimeSpan.FromMilliseconds(s.Layers.Values.Any(l=>l.Elements.Any(e=>Motions.Find(e.Animation)!=null||e.Loop!="None"))||leaving.Count>0?16:s.Layers.Values.Any(l=>l.BackgroundEffect?.Animated==true||l.Elements.Any(e=>e.Type is ShapeType.Web or ShapeType.Video||e.Animation!="None"))?30:200);if(HasMotion())sceneMotion.Start();else sceneMotion.Stop();InvalidateVisual();
  }
  double Age(Plane p)=>born.TryGetValue(p,out var t)?Math.Max(0,clock()-t):double.PositiveInfinity;
@@ -161,7 +162,7 @@ public sealed partial class Surface:DrawnElement {
     case ShapeType.SlideView:Picture(d,e,r,bind);break;
     case ShapeType.Rectangle:case ShapeType.Ellipse:case ShapeType.Triangle:case ShapeType.Diamond:case ShapeType.Arrow:case ShapeType.Star:case ShapeType.Path:var style=e.Decoration??new Decoration();var shape=Graphic(e,r,style);ShadowGeometry(d,shape,style);d.DrawGeometry(Fill(e),style.OutlineColor!=null&&style.OutlineWidth>0?new Pen(BrushOf(style.OutlineColor),style.OutlineWidth){LineJoin=e.Type==ShapeType.Path?PenLineJoin.Round:PenLineJoin.Miter,StartLineCap=e.Type==ShapeType.Path?PenLineCap.Round:PenLineCap.Flat,EndLineCap=e.Type==ShapeType.Path?PenLineCap.Round:PenLineCap.Flat}:null,shape);break;
     case ShapeType.Web:d.PushClip(new RectangleGeometry(r));if(WebPages.Shared.Frame(e.Value) is BitmapSource page)d.DrawImage(page,Fit(r,page.PixelWidth,page.PixelHeight,e.ScaleMode));else if(preview!=null){d.DrawRectangle(BrushOf("#FF24303C"),null,r);Text(d,"Web page\n"+WebAddress.Host(e.Value),r,Math.Min(64,r.Height/6),Brushes.White);}d.Pop();break;
-    case ShapeType.LiveInput:if(LiveFrame?.Invoke() is BitmapSource live){d.PushClip(new RectangleGeometry(r));d.DrawImage(live,Fit(r,live.PixelWidth,live.PixelHeight,e.ScaleMode));d.Pop();}break;
+    case ShapeType.LiveInput:if(LiveFrame?.Invoke() is BitmapSource live){if(composing>0)LiveComposed=true;d.PushClip(new RectangleGeometry(r));d.DrawImage(live,Fit(r,live.PixelWidth,live.PixelHeight,e.ScaleMode));d.Pop();}break;
     case ShapeType.Video: if(Bus?.Frame(e.Id) is MediaPlayer video){var w=video.NaturalVideoWidth;var h=video.NaturalVideoHeight;if(w>0&&h>0){var clip=Bus.Profile(e.Id);var treat=e.Effect??clip?.Effect;double strength=e.Effect!=null?Amount(e):clip?.EffectAmount??0;bool fh=e.FlipHorizontal^(clip?.FlipHorizontal??false),fv=e.FlipVertical^(clip?.FlipVertical??false);d.PushClip(new RectangleGeometry(r));d.PushOpacity(Bus.Fade(e.Id));if(fh||fv)d.PushTransform(Shade.Grow(fh?-1:1,fv?-1:1,r.X+r.Width/2,r.Y+r.Height/2));var at=Fit(r,w,h,e.ScaleMode);if(treat!=null&&MediaEffects.Pixels.Contains(treat)&&Still(video) is BitmapSource frame)d.DrawImage(Paint(frame,treat,strength),at);else d.DrawVideo(video,at);Over(d,treat,strength,at);if(fh||fv)d.Pop();d.Pop();d.Pop();}}else if(backing)VideoCard(d,e,r);break;
     case ShapeType.Image:
      if(GetImage(e.Value) is BitmapImage b){d.PushClip(new RectangleGeometry(r));d.PushTransform(Shade.Grow(e.FlipHorizontal?-1:1,e.FlipVertical?-1:1,r.X+r.Width/2,r.Y+r.Height/2));Rect framed;if(e.Crop is ImageCrop crop){var source=crop.SourceFrame(r.X,r.Y,r.Width,r.Height);framed=new Rect(source.X,source.Y,source.W,source.H);}else framed=Fit(r,b.PixelWidth,b.PixelHeight,e.ScaleMode);d.DrawImage(Treat(b,e.Effect,Amount(e)),framed);Over(d,e.Effect,Amount(e),framed);d.Pop();d.Pop();}break;
@@ -189,8 +190,17 @@ public sealed partial class Surface:DrawnElement {
   if(c.Brightness<1){var dim=new SolidColorBrush(Color.FromArgb((byte)Math.Round((1-c.Brightness)*255),0,0,0));d.DrawRectangle(dim,null,new Rect(0,0,1920,1080));}
  }
  Plane drawing;Snapshot? drawingState;
+ // The bitmap of a live input is changed in place, and what was drawn with it follows by itself. A copy of the picture made for key and fill, corrected colors, bent corners or letters does not.
+ int composing;
+ /// <summary>The live input is part of such a copy here, so each of its new pictures needs a new drawing.</summary>
+ internal bool LiveComposed{get;private set;}
+ /// <summary>How often this surface was drawn. For checks.</summary>
+ internal int Drawings{get;private set;}
  // What is underneath these words right now, softened or reversed, as a brush for the letters.
  Brush Beneath(Scene own,bool invert){
+  composing++;try{return Under(own,invert);}finally{composing--;}
+ }
+ Brush Under(Scene own,bool invert){
   int w=invert?640:64,h=invert?360:36;var v=new DrawingVisual();using(var dc=v.RenderOpen()){
    dc.PushTransform(new ScaleTransform(w/1920d,h/1080d));dc.DrawRectangle(Brushes.Black,null,new Rect(0,0,1920,1080));
    if(drawingState is Snapshot s){var plane=drawing;var mask=routeMask??s.LookMask;foreach(var p in Engine.DrawOrder){if(p==plane)break;if((mask&p)!=0&&s.Layers.TryGetValue(p,out var layer)){drawing=p;SceneDraw(dc,layer,s,age:Age(p),step:p==Plane.Slide?s.BuildStep:int.MaxValue);}}drawing=plane;}
@@ -217,6 +227,9 @@ public sealed partial class Surface:DrawnElement {
   }
  }
  void DrawSoftwareKeyFill(DrawingContext d,bool keyFill=true){
+  composing++;try{ComposeSoftwareKeyFill(d,keyFill);}finally{composing--;}
+ }
+ void ComposeSoftwareKeyFill(DrawingContext d,bool keyFill){
   // Explicitly transparent offscreen canvas; do not include the ordinary black
   // monitor backing. Software outputs are separate unsynchronized display feeds.
   double scale=Math.Min(1,Math.Min(1920/this.ActualWidth,1080/this.ActualHeight));int w=Math.Max(1,(int)Math.Round(this.ActualWidth*scale)),h=Math.Max(1,(int)Math.Round(this.ActualHeight*scale));
@@ -232,9 +245,9 @@ public sealed partial class Surface:DrawnElement {
  /// <summary>The window stays where it is but shows black, so a projector never drops its signal.</summary>
  public bool Off{get;set;}
  protected override void OnRender(DrawingContext d){
-  base.OnRender(d);if(Off){d.DrawRectangle(Brushes.Black,null,new Rect(0,0,this.ActualWidth,this.ActualHeight));return;}
+  base.OnRender(d);Drawings++;LiveComposed=false;if(Off){d.DrawRectangle(Brushes.Black,null,new Rect(0,0,this.ActualWidth,this.ActualHeight));return;}
   if(Calibration is not OutputCalibration{HasCorners:true,Valid:true} pin||this.ActualWidth<1||this.ActualHeight<1){Paint(d);return;}
-  double scale=Math.Min(1,Math.Min(1920/this.ActualWidth,1920/this.ActualHeight));int w=Math.Max(1,(int)Math.Round(this.ActualWidth*scale)),h=Math.Max(1,(int)Math.Round(this.ActualHeight*scale));var flat=new DrawingVisual();using(var dc=flat.RenderOpen()){dc.PushTransform(new ScaleTransform(w/this.ActualWidth,h/this.ActualHeight));Paint(dc);dc.Pop();}
+  double scale=Math.Min(1,Math.Min(1920/this.ActualWidth,1920/this.ActualHeight));int w=Math.Max(1,(int)Math.Round(this.ActualWidth*scale)),h=Math.Max(1,(int)Math.Round(this.ActualHeight*scale));var flat=new DrawingVisual();composing++;try{using var dc=flat.RenderOpen();dc.PushTransform(new ScaleTransform(w/this.ActualWidth,h/this.ActualHeight));Paint(dc);dc.Pop();}finally{composing--;}
   var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(flat);var px=new byte[w*h*4];b.CopyPixels(px,w*4,0);var bent=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,CornerPin.Warp(px,w,h,pin),w*4);bent.Freeze();d.DrawImage(bent,new Rect(0,0,this.ActualWidth,this.ActualHeight));
  }
  Transform Span=>Calibration is OutputCalibration{HasSpan:true,Valid:true} c?new MatrixTransform(new Matrix(1/c.SpanSize,0,0,1/c.SpanSize,-c.SpanX/c.SpanSize*1920,-c.SpanY/c.SpanSize*1080)):Transform.Identity;

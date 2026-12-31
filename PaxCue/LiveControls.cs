@@ -60,18 +60,10 @@ public partial class MainWindow{
 
  FrameworkElement BuildLivePanel(){
   var right=new DockPanel();
-  // The picture runs from edge to edge, with what it is doing written on it.
-  var previewHost=PreviewBox();previewHost.Children.Add(audiencePreview);previewHost.Children.Add(stagePreview);nothingMark=Icon("\uE768",24,TextMuted);nothingOn.Children.Add(nothingMark);nothingOn.Children.Add(nothingWords);previewHost.Children.Add(nothingOn);stagePreview.Visibility=Visibility.Collapsed;AutomationProperties.SetName(audiencePreview,"Audience preview");AutomationProperties.SetName(stagePreview,"Stage preview");DockPanel.SetDock(previewHost,Dock.Top);right.Children.Add(previewHost);
-  // One button per layer. A lit button means that layer is on screen, and a press takes it off.
-  var layers=new UniformGrid{Rows=1};var layerBar=FullOnly(new Border{Child=layers,Background=Ui.Glass,BorderBrush=Divider,BorderThickness=new Thickness(0,0,0,1)});
-  void clear(string glyph,string word,string tip,Plane plane,Action? special=null){var b=IconButton(glyph,tip,special??(()=>engine.Execute(new CueAction(ActionKind.ClearPlanes,plane))),14);var mark=(TextBlock)b.Content;mark.ClearValue(TextBlock.ForegroundProperty);b.Content=null;b.Content=new StackPanel{Children={mark,LiveCaption(word,10.5)}};b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Foreground=TextMuted;b.Width=double.NaN;b.Height=46;b.Margin=new Thickness(1,2,1,2);layers.Children.Add(b);if(plane!=Plane.None)clearLayers.Add((b,plane));else programAudioClear=b;}
-  clear("\uE8D6","Audio","Stop all audio",Plane.None,StopProgramAudio);clear("\uE724","Message","Clear audience messages",Plane.Message);clear("\uE81E","Props","Clear props",Plane.Prop);clear("\uE789","Notices","Clear announcements",Plane.Announcement);clear("\uE8E4","Slide","Clear slide layer (F9)",Plane.Slide,ManualClear);clear("\uE91B","Media","Clear media layer",Plane.Media);clear("\uE714","Input","Clear and stop live video input",Plane.Input,StopLiveInput);
-  var head=new DockPanel{Margin=new Thickness(6,3,6,3)};var headTools=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(headTools,Dock.Right);head.Children.Add(headTools);
-  programStatus.VerticalAlignment=VerticalAlignment.Center;programStatus.FontSize=12;programStatus.FontWeight=FontWeights.SemiBold;var tag=new StackPanel{Orientation=Orientation.Horizontal};tag.Children.Add(liveDot);tag.Children.Add(programStatus);liveTag.Child=tag;headTools.Children.Add(liveTag);headTools.Children.Add(FullOnly(IconButton("\uE7E8","Black out the audience (F8)",ManualBlack)));headTools.Children.Add(FullOnly(IconButton("\uE894","Clear everything",PerformClearGroup)));headTools.Children.Add(FullOnly(IconButton("\uE7F4","Open and close screens",ScreensPanel)));
-  previewSelect=new ComboBox{ItemsSource=new[]{T("Audience"),T("Stage")},SelectedIndex=0,MinWidth=112,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};AutomationProperties.SetName(previewSelect,"Preview");previewSelect.SelectionChanged+=(_,_)=>{if(fillingPreview)return;int at=previewSelect.SelectedIndex;previewScreen=at>1&&at-2<previewScreens.Length?previewScreens[at-2].Id:null;bool stageOn=at==1||PreviewProfile is {Stage:true};audiencePreview.Visibility=stageOn?Visibility.Collapsed:Visibility.Visible;stagePreview.Visibility=stageOn?Visibility.Visible:Visibility.Collapsed;DrawPreviews(engine.State);SyncLight(engine.State);};head.Children.Add(previewSelect);var headBar=new Border{Background=Bench,BorderBrush=Divider,BorderThickness=new Thickness(0,0,0,1),Child=head};DockPanel.SetDock(headBar,Dock.Top);right.Children.Add(headBar);DockPanel.SetDock(layerBar,Dock.Top);right.Children.Add(layerBar);right.Children.Add(FullOnly(BuildNextDeck()));
+  MonitorTop(right);
   var playing=new StackPanel();transport.Visibility=Visibility.Collapsed;playing.Children.Add(MakeTransport());playing.Children.Add(transport);transport.Margin=new Thickness(10,2,10,5);deckStatus.Margin=new Thickness(10,3,10,5);playing.Children.Add(deckStatus);var playBar=FullOnly(new Border{Child=playing});DockPanel.SetDock(playBar,Dock.Top);right.Children.Add(playBar);
-  var tab=FullOnly(new TabControl{Background=Brushes.Transparent});var under=new Grid();under.Children.Add(tab);under.Children.Add(BuildSundaySide());right.Children.Add(under);
-  StackPanel section(string name,string glyph){var p=new StackPanel{Margin=new Thickness(12,4,12,12)};var mark=Icon(glyph,15);mark.ClearValue(TextBlock.ForegroundProperty);var page=new TabItem{Header=new StackPanel{Children={mark,LiveCaption(name,11)}},ToolTip=T(name),Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false}};AutomationProperties.SetName(page,name);tab.Items.Add(page);return p;}
+  var tab=FullOnly(new TabControl{Background=Brushes.Transparent,Margin=new Thickness(6,0,6,0)});var under=new Grid();under.Children.Add(tab);under.Children.Add(BuildSundaySide());right.Children.Add(under);
+  StackPanel section(string name,string glyph){var p=new StackPanel{Margin=new Thickness(8,7,8,12)};var mark=Icon(glyph,15);mark.ClearValue(TextBlock.ForegroundProperty);var page=new TabItem{Header=new StackPanel{Children={mark,LiveCaption(name,11)}},ToolTip=T(name),Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false}};AutomationProperties.SetName(page,name);tab.Items.Add(page);return p;}
   Grid entry(FrameworkElement box,params Button[] buttons){var g=new Grid{Margin=new Thickness(0,0,-4,2)};g.ColumnDefinitions.Add(new());box.Margin=new Thickness(0,0,4,4);g.Children.Add(box);foreach(var b in buttons){Grid.SetColumn(b,g.ColumnDefinitions.Count);g.ColumnDefinitions.Add(new(){Width=GridLength.Auto});g.Children.Add(b);}return g;}
   void link(StackPanel p,string text,Action run){var b=Mini(text,run);b.Background=Brushes.Transparent;b.HorizontalAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(0,4,0,0);p.Children.Add(b);}
   void enter(TextBox box,Action run)=>box.KeyDown+=(_,e)=>{if(e.Key==Key.Enter&&!box.AcceptsReturn){Attempt(run);e.Handled=true;}};
@@ -119,18 +111,15 @@ public partial class MainWindow{
  }
  // ---- What comes next --------------------------------------------------------------------
  readonly Surface nextFace=new();readonly TextBlock nextName=new(){FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis},nextWords=new(){FontSize=11.5,Foreground=TextMuted,Margin=new Thickness(0,3,0,0),TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxHeight=32};readonly TextBlock nextHint=Small("Next",11,Ui.Sky);
- FrameworkElement BuildNextDeck(){
-  nextHint.Text=T("Next");var row=new DockPanel{Height=74};var back=IconButton("\uE892","Take the previous slide (Left, Page Up)",ManualPrevious,16);back.Width=40;back.Height=74;back.Margin=new Thickness(0);DockPanel.SetDock(back,Dock.Left);row.Children.Add(back);
-  var face=new DockPanel();var shot=new Border{Width=112,Height=63,Background=Brushes.Black,Margin=new Thickness(6,0,10,0),Child=nextFace};DockPanel.SetDock(shot,Dock.Left);face.Children.Add(shot);var arrow=Icon("\uE893",18);arrow.Margin=new Thickness(6,0,12,0);DockPanel.SetDock(arrow,Dock.Right);face.Children.Add(arrow);
-  var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center};words.Children.Add(nextHint);words.Children.Add(nextName);words.Children.Add(nextWords);face.Children.Add(words);
-  var go=Btn("",ManualNext);go.Content=face;go.Height=74;go.Padding=new Thickness(0);go.Margin=new Thickness(0);go.HorizontalContentAlignment=HorizontalAlignment.Stretch;go.ToolTip="Take the next slide (Right, Page Down)";AutomationProperties.SetName(go,"Take the next slide");row.Children.Add(go);
-  var bar=new Border{Child=row,BorderBrush=Divider,BorderThickness=new Thickness(0,0,0,1)};DockPanel.SetDock(bar,Dock.Top);return bar;
- }
  void ShowNext(Occurrence? next){
   // A repeated slide can belong to a different section with its own key,
   // color and motion. Reuse the picture only for the very same occurrence.
   if(ReferenceEquals(next,nextFace.Song)&&nextName.Text!="")return;
   var cue=next?.Cue;nextHint.Visibility=cue!=null?Visibility.Visible:Visibility.Collapsed;
+  if(nextSectionMark!=null){
+   nextSectionMark.Visibility=next==null?Visibility.Collapsed:Visibility.Visible;
+   nextSectionMark.Background=next==null?null:ToneOr(next.Color,"#77818E");
+  }
   if(cue==null){nextFace.Song=null;nextFace.Behind=null;nextFace.Preview(new Scene("End",[],"#000000"));nextName.Text=T("End of service");nextWords.Text="";nextName.ToolTip=nextWords.ToolTip=null;return;}
   nextFace.Preview(cue,next);nextName.Text=next!.Section;nextWords.Text=string.Join("  ",cue.Visual.Elements.Where(PublicCueWords).Select(e=>e.Value.Replace('\n',' ').Replace("\r",""))).Trim();if(nextWords.Text==""&&cue.Name!=nextName.Text)nextWords.Text=cue.Name;nextWords.ToolTip=nextWords.Text;nextName.ToolTip=next!.Title;
  }
@@ -207,33 +196,14 @@ public partial class MainWindow{
  }
 
  // ---- Media drawer ----------------------------------------------------------------------
- Border BuildMediaDrawer(){
-  var split=new Grid();mediaNavColumn=new(){Width=new GridLength(256)};split.ColumnDefinitions.Add(mediaNavColumn);split.ColumnDefinitions.Add(new(){Width=new GridLength(1)});split.ColumnDefinitions.Add(new());split.Background=Ui.Glass;split.Children.Add(BuildMediaNav());var gap=new Border{Background=Ui.Rim};Grid.SetColumn(gap,1);split.Children.Add(gap);var box=new DockPanel();Grid.SetColumn(box,2);split.Children.Add(box);
-  var header=new DockPanel{MinHeight=36,Margin=new Thickness(10,0,6,0)};var headBar=new Border{Background=Bench,Child=header};DockPanel.SetDock(headBar,Dock.Top);box.Children.Add(headBar);var actions=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(actions,Dock.Right);header.Children.Add(actions);header.Children.Add(mediaTitle);
-  foreach(var b in new[]{Mini("Take",()=>TakeMedia(),"Take the chosen item as background or audio"),Mini("Take as prop",()=>TakeMedia(true),"Show in front of slides"),Mini("Run playlist",()=>{if(currentMediaBin is Guid id)engine.Execute(new CueAction(ActionKind.StartMediaPlaylist,Argument:id.ToString()));else MediaPlaylistEditor();},"Play the chosen media playlist in order"),Mini("Stop",()=>engine.Execute(new CueAction(ActionKind.StopMediaPlaylist)),"Stop media playlists")}){b.Margin=new Thickness(0,0,4,0);actions.Children.Add(b);}
-  actions.Children.Add(IconButton("\uE710","Import media",ImportMedia));actions.Children.Add(IconButton("\uE946","Media inspector",MediaInspector));actions.Children.Add(IconButton("\uE711","Hide media",ToggleMedia,11));
-  mediaBins.SelectionChanged+=(_,_)=>{if(!refreshing&&mediaBins.SelectedItem is MediaPlaylist p)ChooseMediaBin(p.Id);};
-  mediaList.Background=Brushes.Transparent;mediaList.BorderThickness=new Thickness(0);mediaList.Height=double.NaN;AutomationProperties.SetName(mediaList,"Media items");mediaList.ItemsPanel=new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));ScrollViewer.SetHorizontalScrollBarVisibility(mediaList,ScrollBarVisibility.Disabled);mediaList.ItemTemplate=(DataTemplate)this.FindResource("MediaTile");
-  mediaList.MouseDoubleClick+=(_,_)=>Attempt(()=>TakeMedia());
-  var content=new Grid{Background=Ui.Deep};content.Children.Add(mediaList);SetupMediaDrag(content);var empty=new WrapPanel{Margin=new Thickness(6,4,6,4),VerticalAlignment=VerticalAlignment.Center};
-  empty.Children.Add(AddTile("Import media",ImportMedia,"\uE896"));empty.Children.Add(AddTile("Living backgrounds",LivingForSelected,"\uE790"));empty.Children.Add(AddTile("Video input",LiveInputPanel,"\uE722"));
-  var ask=Small("Drop media here",12);ask.Margin=new Thickness(20,0,0,0);ask.VerticalAlignment=VerticalAlignment.Center;empty.Children.Add(ask);
-  content.Children.Add(empty);
-  var mediaActions=actions.Children.OfType<Button>().ToArray();stopMediaDecks=mediaActions[3];
-  void sync(){
-   bool any=mediaList.HasItems;
-   empty.Visibility=any?Visibility.Collapsed:Visibility.Visible;
-   // Stop remains available for a playing deck, regardless of the view filter.
-   foreach(int index in new[]{0,1,2,4})mediaActions[index].Visibility=any?Visibility.Visible:Visibility.Collapsed;
-   mediaActions[5].Visibility=any||LibraryPaths().Length>0?Visibility.Visible:Visibility.Collapsed;
-   SyncDeckStop();
-  }((System.Collections.Specialized.INotifyCollectionChanged)mediaList.Items).CollectionChanged+=(_,_)=>sync();sync();
-  box.Children.Add(content);SyncMediaNav();return new Border{Child=split};
+ Border BuildMediaDrawer()=>(mediaShelf=new MediaShelf(this)).Root;
+ void SyncDeckStop()=>mediaShelf?.SyncDeck();
+ Button? stopMediaDecks=>mediaShelf?.Stop;
+ void FilterMedia(string kind){
+  mediaKind=kind;currentMediaBin=null;mediaBins.SelectedIndex=-1;ClearMediaBinIssue();
+  mediaList.ItemsSource=(doc.MediaPaths??[]).Where(p=>kind=="all"||
+   kind=="audio"&&MediaPlaylistRun.IsAudio(p)||kind=="image"&&MediaPlaylistRun.IsImage(p)||
+   kind=="video"&&!MediaPlaylistRun.IsAudio(p)&&!MediaPlaylistRun.IsImage(p)).Select(x=>new MediaItem(x)).ToArray();
+  mediaShelf?.Sync();
  }
- Button? stopMediaDecks;
- void SyncDeckStop(){
-  if(stopMediaDecks==null)return;
-  stopMediaDecks.Visibility=audioDeck.Running||visualDeck.Running?Visibility.Visible:Visibility.Collapsed;
- }
- void FilterMedia(string kind){mediaKind=kind;currentMediaBin=null;mediaBins.SelectedIndex=-1;mediaList.ItemsSource=(doc.MediaPaths??[]).Where(p=>kind=="all"||kind=="audio"&&MediaPlaylistRun.IsAudio(p)||kind=="image"&&MediaPlaylistRun.IsImage(p)||kind=="video"&&!MediaPlaylistRun.IsAudio(p)&&!MediaPlaylistRun.IsImage(p)).Select(x=>new MediaItem(x)).ToArray();}
 }

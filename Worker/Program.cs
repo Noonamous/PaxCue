@@ -49,7 +49,8 @@ internal static partial class Native
     }
     static int Main(string[] args)
     {
-        if (!Environment.Is64BitProcess || args.Length < 2) return 2;
+        if (!WindowsRuntime.IsSupported()) return WindowsRuntime.Refuse();
+        if (args.Length < 2) return 2;
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args[0] is "RenderAudio" or "LiveCamera") Console.Out.NewLine = "\n";
         if (RoInitialize(1) < 0) return 3;

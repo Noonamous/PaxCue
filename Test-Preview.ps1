@@ -11,11 +11,12 @@ if($ManagedOnly){
  $root=Join-Path $PSScriptRoot ('out\test-'+[guid]::NewGuid().ToString('N'))
  New-Item -ItemType Directory -Path "$root\Release"|Out-Null
  Copy-Item -LiteralPath "$PSScriptRoot\Launch PaxCue.cmd" -Destination $root
- foreach($file in 'PaxCue.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json','PaxCue.Worker.dll','PaxCue.Worker.deps.json','PaxCue.Worker.runtimeconfig.json'){
+ foreach($file in 'PaxCue.dll','PaxCue.Classic.dll','Studio.Core.dll','PaxCue.deps.json','PaxCue.runtimeconfig.json','PaxCue.Worker.dll','PaxCue.Worker.deps.json','PaxCue.Worker.runtimeconfig.json'){
   Copy-Item -LiteralPath "$PSScriptRoot\out\publish\$file" -Destination "$root\Release"
  }
 }else{
  $root=(Resolve-Path -LiteralPath $PackageRoot).Path
+ & (Join-Path $PSScriptRoot 'tests\Check-Portable.ps1') -PackageRoot $root
  if(!(Test-Path -LiteralPath "$root\SHA256SUMS.txt")){throw 'Use an extracted preview.'}
  foreach($entry in 'Preferences','Recovery','TestAssets','ImportedMedia','Scripture','Team'){
   if(Test-Path -LiteralPath "$root\$entry"){throw 'Use a fresh disposable extraction.'}
@@ -67,7 +68,7 @@ try{
  $env:ProgramW6432=Join-Path $bin "missing-$profile"
  $guard="$bin\operator-rehearsal-$profile\guard.txt"
  $p=Start-Process -FilePath $launcher -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait -ArgumentList "--verify --launch-return --launch-id=$profile --evidence-id=$([guid]::NewGuid().ToString('N'))" -RedirectStandardOutput $guard
- if($p.ExitCode -ne 3 -or !(Select-String -LiteralPath $guard -SimpleMatch '.NET 10 Desktop Runtime')){throw 'Missing runtime check failed'}
+ if($p.ExitCode -ne 3 -or !(Select-String -LiteralPath $guard -SimpleMatch '.NET 10 Desktop Runtime') -or !(Select-String -LiteralPath $guard -SimpleMatch '10.0.16')){throw 'Missing runtime check failed'}
  'Simulated missing runtime returned exit 3 and .NET 10 Desktop guidance.'
 }finally{$env:ProgramW6432=$original}
 Assert-Payload

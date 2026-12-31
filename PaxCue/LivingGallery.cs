@@ -19,10 +19,46 @@ public partial class MainWindow{
  }
  internal void OpenLiving(Scene slide,Occurrence? song,LivingUse? now,LivingPlace[] places,Window owner){
   RequireEditing();livingWindow?.Close();if(livingWindow!=null)return;var sample=slide.Elements.Any(e=>e.Type==ShapeType.Text&&!string.IsNullOrWhiteSpace(e.Value))?slide:slide with{Elements=[..slide.Elements,Scene.Text("Let the morning shine\nSing together").Elements[0]]};
-  var root=new DockPanel{Margin=new Thickness(16)};var w=new Window{Title=T("Living backgrounds"),Owner=owner,Width=1060,Height=720,MinWidth=860,MinHeight=520,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Panel,Foreground=TextMain,FontFamily=FontFamily,FontSize=12,ShowInTaskbar=false,Resources=Resources,Content=root};WindowFrame.Dress(w);livingWindow=w;
-  var side=new StackPanel{Width=340,Margin=new Thickness(18,0,0,0)};var sideScroll=new ScrollViewer{Content=side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};DockPanel.SetDock(sideScroll,Dock.Right);root.Children.Add(sideScroll);var page=new StackPanel();root.Children.Add(new ScrollViewer{Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
-  var preview=new Surface{Height=191,Alive=true,Own=true,Song=song};side.Children.Add(preview);var title=new TextBlock{FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,10,0,0),TextTrimming=TextTrimming.CharacterEllipsis};side.Children.Add(title);var by=Small("",12);side.Children.Add(by);var hint=Note("");AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);hint.Margin=new Thickness(0,6,0,6);side.Children.Add(hint);
-  var actions=new WrapPanel{Margin=new Thickness(0,2,0,0)};side.Children.Add(actions);var settings=new StackPanel{Margin=new Thickness(0,8,0,0)};side.Children.Add(settings);var put=new StackPanel{Margin=new Thickness(0,14,0,0)};side.Children.Add(put);
+  var root=new DockPanel{Margin=new Thickness(18,16,16,16)};
+  var w=new Window{
+   Title=T("Living backgrounds"),Owner=owner,Width=Math.Min(1220,SystemParameters.WorkArea.Width),
+   Height=Math.Min(800,SystemParameters.WorkArea.Height),MinWidth=860,MinHeight=520,
+   WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Ui.Ground,Foreground=TextMain,
+   FontFamily=FontFamily,FontSize=13,ShowInTaskbar=false,Resources=Resources,Content=root
+  };
+  WindowFrame.Dress(w);
+  livingWindow=w;
+  var side=new StackPanel();
+  var put=new StackPanel();
+  GalleryDetails(root,side,put);
+  var head=new DockPanel{Margin=new Thickness(4,0,6,14)};
+  DockPanel.SetDock(head,Dock.Top);
+  root.Children.Add(head);
+  var row=new StackPanel{Orientation=Orientation.Horizontal};
+  DockPanel.SetDock(row,Dock.Right);
+  head.Children.Add(row);
+  var search=GallerySearch(w,head,"Find a background");
+  var shelfRow=new WrapPanel{Margin=new Thickness(4,0,4,10)};
+  DockPanel.SetDock(shelfRow,Dock.Top);
+  root.Children.Add(shelfRow);
+  var page=new StackPanel();
+  var list=new ScrollViewer{Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
+  root.Children.Add(list);
+  var preview=new Surface{Alive=true,Own=true,Song=song};
+  AutomationProperties.SetName(preview,T("Background preview"));
+  side.Children.Add(new DesignPreview(preview));
+  var title=new TextBlock{FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,3),TextTrimming=TextTrimming.CharacterEllipsis};
+  side.Children.Add(title);
+  var by=Small("",13);
+  side.Children.Add(by);
+  var hint=Note("");
+  LiveRegions.Region(hint);
+  hint.Margin=new Thickness(0,6,0,8);
+  side.Children.Add(hint);
+  var actions=new WrapPanel{Margin=new Thickness(0,2,0,0)};
+  side.Children.Add(actions);
+  var settings=new StackPanel{Margin=new Thickness(0,10,0,0)};
+  side.Children.Add(settings);
   var surfaces=new List<Surface>();LivingDesign? chosen=null;bool starter=false;string? invalidSpeed=null;
   var mood=new ComboBox{ItemsSource=LivingMood.Names.Select(T).ToArray(),SelectedIndex=Math.Max(0,Array.IndexOf(LivingMood.Names,now?.Mood))};AutomationProperties.SetName(mood,T("Mood"));var match=new CheckBox{Content=T("Use this slide's colors"),IsChecked=now?.MatchTheme==true,Margin=new Thickness(0,10,0,2)};match.IsEnabled=LivingColor.Read(slide.Background)!=null;if(!match.IsEnabled){match.IsChecked=false;match.ToolTip=T("This slide has no background color to follow.");}
   var strong=new Slider{Minimum=.1,Maximum=1,Value=now?.Strength??1};AutomationProperties.SetName(strong,T("Brightness"));double known=LivingMood.Tempo(song?.Pace);var pace=new TextBox{Width=64,Text=now?.Bpm>0?now.Bpm.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture):""};AutomationProperties.SetName(pace,T("Song speed"));
@@ -66,35 +102,89 @@ public partial class MainWindow{
    // cannot show a leftover frame from the currently saved moving background.
    chosen=d;starter=beginning;preview.Own=!starter;title.Text=d==null?T("No moving background"):beginning?T(d.Name):d.Name;title.ToolTip=title.Text;
    by.Text=d==null||beginning||d.MadeBy==""?"":T("Made by")+" "+d.MadeBy;by.ToolTip=by.Text;by.TextTrimming=TextTrimming.CharacterEllipsis;
-   by.Visibility=by.Text==""?Visibility.Collapsed:Visibility.Visible;hint.Text="";
+   by.Visibility=by.Text==""?Visibility.Collapsed:Visibility.Visible;
+   hint.Text=d==null?T("Choose a background to preview it on this slide."):"";
    actions.Children.Clear();put.Children.Clear();settings.Visibility=d!=null&&!beginning?Visibility.Visible:Visibility.Collapsed;
    if(d!=null&&beginning){
     var customize=Primary(Mini("Make it yours",()=>make(copy(d,T(d.Name),maker()))));
-    customize.ToolTip=T("Open it, change it with your own hand, and save it under your name.");actions.Children.Add(customize);
+    customize.ToolTip=T("Open it, change it with your own hand, and save it under your name.");customize.MinHeight=36;put.Children.Add(customize);
     hint.Text=d.Layers.Any(l=>l.Kind=="Strings")?T("Drag points, change the light and motion, or save a still. Your live slide stays unchanged while you design."):T("Start with a copy. Paint new layers, try a palette or choose a still frame.");
    }
    if(d!=null&&!beginning){
     bool kept=(doc.Backgrounds??[]).Any(b=>b.Id==d.Id);actions.Children.Add(Mini("Change it",()=>make(d)));actions.Children.Add(Mini("Make a copy",()=>make(copy(d,d.Name.Length>70?d.Name:d.Name+" 2",maker()))));actions.Children.Add(Mini("Save as a file…",()=>attempt(()=>{var f=new Microsoft.Win32.SaveFileDialog{Filter="Living background|*"+LivingFile.Extension,FileName=string.Concat(d.Name.Split(Path.GetInvalidFileNameChars()))};if(f.ShowDialog(w)==true){LivingFile.Write(f.FileName,d);hint.Text=T("Saved. Open it on another computer from this window.");}})));
     if(kept)actions.Children.Add(Mini("Remove",()=>attempt(()=>{Rebase(doc with{Backgrounds=doc.Backgrounds!.Where(b=>b.Id!=d.Id).ToArray()});show(null,false);fill();hint.Text=T("Removed from this list. Slides that use it keep it. Undo brings it back.");})));
-    foreach(var x in places){var b=Mini(x.Label,()=>attempt(()=>{x.Put(use());w.Close();}));b.MinHeight=32;b.Margin=new Thickness(0,0,0,6);if(put.Children.Count==0)Primary(b);put.Children.Add(b);}
+    var local=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(-3,0,-3,0)};
+    foreach(var x in places){
+     var b=Mini(x.Label,()=>attempt(()=>{x.Put(use());w.Close();}));
+     if(put.Children.Count==0){
+      b.MinHeight=36;b.Margin=new Thickness(0,0,0,7);
+      put.Children.Add(Primary(b));
+     }else{
+      b.MinHeight=33;b.Margin=new Thickness(3,0,3,0);
+      if(b.Content is string label)b.Content=new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};
+      local.Children.Add(b);
+     }
+    }
+    if(local.Children.Count>0)put.Children.Add(local);
    }
    if(d==null&&now!=null)foreach(var x in places)put.Children.Add(Mini(x.Label.Replace("Use on","Turn it off on"),()=>attempt(()=>{x.Put(null);w.Close();})));
+   put.Visibility=put.Children.Count>0?Visibility.Visible:Visibility.Collapsed;
    render();foreach(var t in Within<Button>(page))if(t.Tag is LivingDesign k)MarkPreview(t,k.Id==d?.Id);
   }
   Button tile(LivingDesign d,bool beginning){
-   var s=new Surface{Width=192,Height=108};s.Preview(new Scene(d.Name,[]){BackgroundEffect=new(Living:new(d))});surfaces.Add(s);
-   var b=PreviewChoice(s,beginning?T(d.Name):d.Name,(beginning?"Begin with ":"Background ")+d.Name,beginning||d.MadeBy==""?null:T("Made by")+" "+d.MadeBy);
-   b.Tag=d;b.Click+=(_,_)=>show(d,beginning);b.MouseDoubleClick+=(_,_)=>make(beginning?copy(d,T(d.Name),maker()):d);b.MouseEnter+=(_,_)=>s.Alive=true;b.MouseLeave+=(_,_)=>s.Alive=false;return b;
+   var s=new Surface();s.Preview(new Scene(d.Name,[]){BackgroundEffect=new(Living:new(d))});surfaces.Add(s);
+   var b=PreviewChoice(s,beginning?T(d.Name):d.Name,(beginning?"Begin with ":"Background ")+d.Name,beginning?null:d.MadeBy==""?T("Made here"):T("Made by")+" "+d.MadeBy);
+   b.Tag=d;b.Click+=(_,_)=>show(d,beginning);b.MouseDoubleClick+=(_,_)=>make(beginning?copy(d,T(d.Name),maker()):d);b.MouseEnter+=(_,_)=>s.Alive=true;b.MouseLeave+=(_,_)=>s.Alive=b.IsKeyboardFocusWithin;
+   b.GotKeyboardFocus+=(_,_)=>s.Alive=true;b.LostKeyboardFocus+=(_,_)=>s.Alive=b.IsMouseOver;return b;
   }
   var allStarts=LivingStarts.All();var starts=allStarts.Skip(9).Concat(allStarts.Take(9));
+  int scope=0;
+  var openFile=Mini("Open from a file…",()=>attempt(()=>{
+   var f=new Microsoft.Win32.OpenFileDialog{Filter="Living background|*"+LivingFile.Extension};
+   if(f.ShowDialog(w)==true){
+    var d=Bring(f.FileName);
+    search.Clear();
+    show(d,false);
+    fill();
+    hint.Text=T("Added to your backgrounds.");
+   }
+  }));
+  var fresh=Mini("Paint a new one",()=>make(LivingStarts.Blank() with{MadeBy=maker()}));
+  foreach(var action in new[]{openFile,fresh}){
+   action.MinHeight=32;
+   action.Margin=new Thickness(6,0,0,0);
+   row.Children.Add(action);
+  }
+  var sources=Segments("Backgrounds",["All","Made here","Design starters"],scope,i=>{
+   scope=i;
+   list.ScrollToTop();
+   fill();
+  });
+  sources.Margin=new Thickness(0,0,12,4);
+  shelfRow.Children.Add(sources);
+  if(now!=null){
+   var none=Mini("No moving background",()=>show(null,false));
+   none.MinHeight=30;
+   shelfRow.Children.Add(none);
+  }
   void fill(){
-   page.Children.Clear();foreach(var s in surfaces)s.StopRenderingTimers();surfaces.Clear();var saved=doc.Backgrounds??[];var head=new DockPanel{Margin=new Thickness(0,0,10,8)};var row=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(row,Dock.Right);head.Children.Add(row);
-   row.Children.Add(Mini("Open from a file…",()=>attempt(()=>{var f=new Microsoft.Win32.OpenFileDialog{Filter="Living background|*"+LivingFile.Extension};if(f.ShowDialog(w)==true){var d=Bring(f.FileName);show(d,false);fill();hint.Text=T("Added to your backgrounds.");}})));var fresh=Primary(Mini("Paint a new one",()=>make(LivingStarts.Blank() with{MadeBy=maker()})));row.Children.Add(fresh);var madeHeading=new TextBlock{Text=T("Made here"),FontSize=15,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};head.Children.Add(madeHeading);page.Children.Add(head);
-   var mine=PreviewShelf(190,3);page.Children.Add(mine);if(now!=null&&saved.All(b=>b.Id!=now.Design.Id))mine.Children.Add(tile(now.Design,false));foreach(var d in saved.Reverse())mine.Children.Add(tile(d,false));if(mine.Children.Count==0){mine.Visibility=Visibility.Collapsed;madeHeading.Visibility=Visibility.Collapsed;}
-   var none=Mini("No moving background",()=>show(null,false));none.Margin=new Thickness(0,0,0,6);none.HorizontalAlignment=HorizontalAlignment.Left;if(now!=null)page.Children.Add(none);
-   page.Children.Add(new TextBlock{Text=T("Design starters"),FontSize=15,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,14,0,8)});var begins=PreviewShelf(190,3);page.Children.Add(begins);foreach(var d in starts)begins.Children.Add(tile(d,true));
+   page.Children.Clear();
+   foreach(var s in surfaces)s.StopRenderingTimers();
+   surfaces.Clear();
+   var saved=doc.Backgrounds??[];
+   bool matches(LivingDesign d)=>GalleryMatch(search,d.Name,T(d.Name),d.MadeBy);
+   var shelf=PreviewShelf(206,3);
+   if(scope!=2){
+    if(now!=null&&saved.All(b=>b.Id!=now.Design.Id)&&matches(now.Design))shelf.Children.Add(tile(now.Design,false));
+    foreach(var d in saved.Reverse().Where(matches))shelf.Children.Add(tile(d,false));
+   }
+   if(scope!=1)foreach(var d in starts.Where(matches))shelf.Children.Add(tile(d,true));
+   if(shelf.Children.Count>0)page.Children.Add(shelf);
+   else if(search.Text.Trim().Length>0)page.Children.Add(NoGalleryResults(search));
+   else page.Children.Add(Note("Paint a new background or save a design starter to see it here."));
    foreach(var t in Within<Button>(page))if(t.Tag is LivingDesign k)MarkPreview(t,k.Id==chosen?.Id);
   }
+  search.TextChanged+=(_,_)=>{list.ScrollToTop();fill();};
   mood.SelectionChanged+=(_,_)=>render();match.Click+=(_,_)=>render();strong.ValueChanged+=(_,_)=>render();pace.TextChanged+=(_,_)=>render();
   w.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&Keyboard.FocusedElement is not ComboBox{IsDropDownOpen:true}){w.Close();e.Handled=true;}else if(e.Key is Key.F8 or Key.F9)e.Handled=DispatchOperatorKey(e.Key,Keyboard.Modifiers,e.IsRepeat,OperatorInputFocus.Editing);};
   // A painting in progress is asked about before this window goes, and keeps it open when the answer is no.

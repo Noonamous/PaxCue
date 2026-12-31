@@ -12,25 +12,35 @@ public partial class MainWindow{
  void ShortcutPanel(bool verification){
   RequireEditing();
   var original=doc;var keys=(original.Shortcuts??[]).ToList();var panel=new StackPanel{Margin=new Thickness(20,14,20,12)};
-  var w=Dialog("Keyboard shortcuts",panel,Math.Min(780,SystemParameters.WorkArea.Width),590);
+  var w=Dialog("Keyboard shortcuts",panel,Math.Min(886,SystemParameters.WorkArea.Width),650);
+  w.MinWidth=Math.Min(710,SystemParameters.WorkArea.Width);
   var body=new Grid();body.ColumnDefinitions.Add(new(){Width=new GridLength(10,GridUnitType.Star)});
   body.ColumnDefinitions.Add(new(){Width=new GridLength(11,GridUnitType.Star)});panel.Children.Add(body);
-  var left=new StackPanel{Margin=new Thickness(0,0,22,0)};var edit=new StackPanel();Grid.SetColumn(edit,1);
-  body.Children.Add(left);body.Children.Add(edit);
-  var list=new ListBox{Height=266};AutomationProperties.SetName(list,T("Assignments"));
+  var left=new StackPanel();var edit=new StackPanel{Margin=new Thickness(20,0,0,0)};Grid.SetColumn(edit,1);
+  body.Children.Add(OperatorPane(left));body.Children.Add(edit);
+  var list=new ListBox{Height=268,Background=Ui.Clear,BorderThickness=new Thickness(0)};
+  ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+  AutomationProperties.SetName(list,T("Assignments"));
   var header=new DockPanel{Margin=new Thickness(0,0,0,6)};
-  var heading=Small("Assignments",13,TextMain);heading.FontWeight=FontWeights.SemiBold;header.Children.Add(heading);
+  var heading=Ui.Words("Assignments",17,Ui.Text,true);header.Children.Add(heading);
   left.Children.Add(header);
   var host=new Grid();host.Children.Add(list);
   var empty=Small("Choose a key combination.",13);empty.Margin=new Thickness(16);empty.HorizontalAlignment=HorizontalAlignment.Center;
   empty.TextWrapping=TextWrapping.Wrap;empty.IsHitTestVisible=false;host.Children.Add(empty);left.Children.Add(host);
   var status=Small("",13);status.MinHeight=34;status.TextWrapping=TextWrapping.Wrap;status.Margin=new Thickness(0,6,0,0);
-  AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);panel.Children.Add(status);
-  var field=new Grid();edit.Children.Add(Label("Key combination"));edit.Children.Add(field);
-  var gesture=new TextBox{Tag=ShortcutCaptureTag,IsReadOnly=true,MinHeight=32,ToolTip=T("Function keys, Ctrl or Ctrl+Shift with a letter or number, and clicker keys are supported.")};
+  LiveRegions.Region(status);panel.Children.Add(status);
+  var field=new Grid();var captureTitle=Ui.Words("Key combination",17,Ui.Text,true);
+  captureTitle.Margin=new Thickness(0,3,0,9);edit.Children.Add(captureTitle);edit.Children.Add(field);
+  var gesture=new TextBox{Tag=ShortcutCaptureTag,IsReadOnly=true,MinHeight=40,FontSize=17,FontWeight=FontWeights.SemiBold,Padding=new Thickness(12,6,12,6),ToolTip=T("Function keys, Ctrl or Ctrl+Shift with a letter or number, and clicker keys are supported.")};
   AutomationProperties.SetName(gesture,T("Key combination"));AutomationProperties.SetHelpText(gesture,(string)gesture.ToolTip);
   var placeholder=Small("Press a key here",13);placeholder.Margin=new Thickness(10,0,0,0);placeholder.IsHitTestVisible=false;
   field.Children.Add(gesture);field.Children.Add(placeholder);
+  var keycaps=new List<(Border Frame, TextBlock Text)>();
+  int marked=-1;
+  var conflict=Note((string)gesture.ToolTip);
+  conflict.Margin=new Thickness(0,6,0,0);conflict.MinHeight=36;
+  edit.Children.Add(conflict);LiveRegions.Region(conflict);
+  AutomationProperties.SetLabeledBy(gesture,captureTitle);
   var commands=new ShortcutCommand[]{new("next",T("Next slide")),new("previous",T("Previous slide")),new("take",T("Take slide")),new("blackout",T("Toggle blackout")),new("clear-slide",T("Clear slide")),new("stop",T("Stop automation")),new("macro",T("Run macro"))};
   var command=new ComboBox{ItemsSource=commands,SelectedIndex=0};AutomationProperties.SetName(command,T("Command"));
   edit.Children.Add(Label("Command"));edit.Children.Add(command);
@@ -41,17 +51,22 @@ public partial class MainWindow{
   var macros=new StackPanel();edit.Children.Add(macros);macros.Children.Add(Label("Macro"));
   var macro=new ComboBox{ItemsSource=original.Macros.Select(m=>m.Name).ToArray(),IsEnabled=original.Macros.Length>0};
   AutomationProperties.SetName(macro,T("Macro"));macros.Children.Add(macro);
-  var tools=new WrapPanel{Margin=new Thickness(0,12,0,0)};edit.Children.Add(tools);
+  OperatorField(command);OperatorField(playlistsBox);OperatorField(takes);OperatorField(macro);
+  var tools=new WrapPanel{Margin=new Thickness(0,14,0,0)};edit.Children.Add(tools);
   int selected=-1;bool filling=true;ShortcutDraft baseline=null!;
   var cache=new Dictionary<Guid,TakeChoice[]>();
   Button add=null!,reset=null!,remove=null!,save=null!;Action finish=null!;
-  var actions=new WrapPanel();
+  var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
   var fresh=Mini("New shortcut",()=>{if(canSwitch()){load(-1);gesture.Focus();}});
   DockPanel.SetDock(fresh,Dock.Right);header.Children.Insert(0,fresh);
   remove=Mini("Remove",()=>{if(canSwitch()&&selected>=0){keys.RemoveAt(selected);refresh();load(-1);}});
   add=Mini("Assign",()=>apply());reset=Mini("Reset",()=>load(selected));tools.Children.Add(add);tools.Children.Add(reset);
   remove.Margin=new Thickness(0,8,0,0);remove.HorizontalAlignment=HorizontalAlignment.Left;left.Children.Add(remove);
-  save=Primary(Mini("Save shortcuts",saveAll));actions.Children.Add(save);actions.Children.Add(Mini("Cancel",w.Close));
+  save=Primary(Mini("Save shortcuts",saveAll));var cancel=Mini("Cancel",w.Close);
+  foreach(var action in new[]{cancel,save}){
+   action.MinHeight=34;action.Padding=new Thickness(14,6,14,7);
+   action.Margin=new Thickness(8,0,0,0);actions.Children.Add(action);
+  }
   finish=DraftFooter(w,panel,actions,changed);
   string currentCommand()=>(command.SelectedItem as ShortcutCommand)?.Value??"";
   ShortcutDraft draft(){
@@ -61,7 +76,7 @@ public partial class MainWindow{
   }
   bool changed()=>fieldsChanged()||!keys.SequenceEqual(original.Shortcuts??[]);
   bool fieldsChanged()=>draft()!=baseline;
-  void report(string message,bool problem=true){status.Text=T(message);status.Foreground=problem?Warn:TextMuted;}
+  void report(string message,bool problem=true){status.Text=T(message);status.Foreground=problem?Ui.Bad:TextMuted;}
   bool canSwitch(){if(!fieldsChanged())return true;report("Apply or reset the current shortcut first.");return false;}
   // Expand on demand, once per playlist. Selection and repainting must not repeatedly
   // build the entire rundown for each assigned shortcut.
@@ -83,8 +98,36 @@ public partial class MainWindow{
    targets.Visibility=currentCommand()=="take"?Visibility.Visible:Visibility.Collapsed;
    macros.Visibility=currentCommand()=="macro"?Visibility.Visible:Visibility.Collapsed;
   }
+  // Explain the clash without selecting a different row or replacing pending
+  // fields. Apply and Save still go through the original conflict checks.
+  void showConflict(){
+   var captured=ShortcutRules.Canonical(gesture.Text);
+   int other=-1;
+   if(captured!=null){
+    for(int i=0;i<keys.Count;i++)if(i!=selected&&ShortcutRules.Canonical(keys[i].Gesture)==captured){other=i;break;}
+   }
+   if(marked>=0&&marked<keycaps.Count){
+    keycaps[marked].Frame.BorderBrush=Ui.Edge;
+    keycaps[marked].Text.Foreground=Ui.Text;
+   }
+   marked=other;
+   var hint=(string)gesture.ToolTip;
+   if(other>=0&&other<keycaps.Count){
+    keycaps[other].Frame.BorderBrush=Ui.Bad;
+    keycaps[other].Text.Foreground=Ui.Bad;
+    var taken=(ListBoxItem)list.Items[other];
+    list.ScrollIntoView(taken);
+    conflict.Text=AutomationProperties.GetName(taken);
+    conflict.Foreground=gesture.Foreground=Ui.Bad;
+    AutomationProperties.SetHelpText(gesture,T("This key is already assigned. Edit its shortcut instead.")+" "+conflict.Text);
+   }else{
+    conflict.Text=hint;conflict.Foreground=Ui.Soft;gesture.Foreground=Ui.Text;
+    AutomationProperties.SetHelpText(gesture,hint);
+   }
+  }
   void update(){
    if(filling)return;
+   showConflict();
    placeholder.Visibility=gesture.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
    bool pending=fieldsChanged();add.IsEnabled=reset.IsEnabled=pending;remove.IsEnabled=selected>=0&&!pending;
    save.IsEnabled=changed();add.Content=T(selected<0?"Assign":"Apply shortcut");
@@ -106,18 +149,28 @@ public partial class MainWindow{
    }
   }
   void refresh(){
-   filling=true;list.Items.Clear();
+   filling=true;list.Items.Clear();keycaps.Clear();marked=-1;
    foreach(var k in keys){
     var take=k.Command=="take"?exact(k):null;
     var problem=k.Command=="take"?(take==null||take.Cue.Cue.Disabled||ShortcutRules.Canonical(k.Gesture)==null||keys.Count(x=>ShortcutRules.Canonical(x.Gesture)==ShortcutRules.Canonical(k.Gesture))>1):ShortcutRules.Problem(original,k,keys)!=null;
     var verb=commands.FirstOrDefault(x=>x.Value==k.Command)?.Label??k.Command;
     var detail=take?.Label??k.Macro??"";
     var row=new Grid{Margin=new Thickness(0,3,0,3)};
-    row.ColumnDefinitions.Add(new(){Width=new GridLength(108)});row.ColumnDefinitions.Add(new());
-    var key=Small("",13,TextMain);key.Text=k.Gesture;key.FontWeight=FontWeights.SemiBold;row.Children.Add(key);
+    row.ColumnDefinitions.Add(new(){Width=new GridLength(116)});row.ColumnDefinitions.Add(new());
+    var key=Ui.Words("",13,Ui.Text,true);key.Text=k.Gesture;
+    var cap=new Border{Child=key,Padding=new Thickness(8,3,8,4),Background=Ui.House,BorderBrush=Ui.Edge,
+     BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),VerticalAlignment=VerticalAlignment.Center,
+     HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,8,0)};
+    keycaps.Add((cap,key));row.Children.Add(cap);
     var right=new StackPanel();Grid.SetColumn(right,1);row.Children.Add(right);
-    right.Children.Add(Small(verb,13,TextMain));
-    if(detail!=""){var info=Small("",12);info.Text=detail;right.Children.Add(info);}
+    right.Children.Add(Ui.Words(verb,14,Ui.Text,true));
+    if(detail!=""){
+     var line=new DockPanel{Margin=new Thickness(0,3,0,0)};
+     if(take!=null)line.Children.Add(new Border{Width=9,Height=9,CornerRadius=new CornerRadius(3),
+      Background=ToneOr(take.Cue.Color,"#41454B"),Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
+     var info=Small("",13);info.Text=detail;info.TextWrapping=TextWrapping.Wrap;info.MaxHeight=40;
+     line.Children.Add(info);right.Children.Add(line);
+    }
     if(problem)right.Children.Add(Small("Disabled",12,Warn));
     var description=string.Join(", ",new[]{k.Gesture,verb,detail,problem?T("Disabled"):""}.Where(x=>x!=""));
     var item=new ListBoxItem{Content=row,ToolTip=description};AutomationProperties.SetName(item,description);list.Items.Add(item);

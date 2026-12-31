@@ -22,7 +22,7 @@ public partial class MainWindow{
   return (setList.SelectedItem is SetRow s?all.FirstOrDefault(e=>e.Id==s.Entry.Id):null)??all.FirstOrDefault(e=>e.Id==engine.State.Current?.Entry)??all.FirstOrDefault();
  }
  void ScrollToGroup(int group){
-  for(int i=0;i<engine.Sequence.Count&&i<cueCards.Count;i++){var o=engine.Sequence[i];if(o.GroupIndex!=group||!browsing&&o.Entry!=orderEntry)continue;var card=(CueCard)cueCards[i];Realize(card);groupStack.UpdateLayout();card.BringIntoView(new Rect(0,-30,Math.Max(1,card.ActualWidth),CardHeight*1.9));return;}
+  for(int i=0;i<engine.Sequence.Count&&i<cueCards.Count;i++){var o=engine.Sequence[i];if(o.GroupIndex!=group||!browsing&&o.Entry!=orderEntry)continue;LocateOrderCue((CueCard)cueCards[i]);return;}
   throw new InvalidOperationException("That part has no slides.");
  }
  // ---- Picture tiles ---------------------------------------------------------------------
@@ -36,7 +36,7 @@ public partial class MainWindow{
  static WrapPanel Tiles(StackPanel into){if(into.Children.Count>0&&into.Children[^1] is WrapPanel last)return last;var w=new WrapPanel{Margin=new Thickness(0,0,-6,4)};into.Children.Add(w);return w;}
 
  // ---- Placeholders ----------------------------------------------------------------------
- sealed record SlotRow(Guid Id,string Label,Brush Color,string Detail){public bool IsHeader=>false;public bool IsSlot=>true;public string Number=>"";public bool Live=>false;public Scene? Picture=>null;public double Share=>0;public override string ToString()=>Label+", to be filled";}
+ sealed record SlotRow(Guid Id,string Label,Brush Color,string Detail){public bool IsHeader=>false;public bool IsSlot=>true;public string Number=>"";public bool Live=>false;public bool UpNext=>false;public Scene? Picture=>null;public double Share=>0;public override string ToString()=>Label+", to be filled";}
  int LineAfterSelection(){var lines=ServicePlanner.Lines(doc.Playlists.Single(p=>p.Id==playlist));var id=setList.SelectedItem switch{SetRow s=>s.Entry.Id,HeaderRow h=>h.Id,SlotRow l=>l.Id,_=>Guid.Empty};int at=Array.FindIndex(lines,l=>l.Id==id);return at<0?lines.Length:at+1;}
  void AddPlaceholder(){if(Prompt("Name the placeholder","Offering song") is string n)EditCurrentPlaylist(p=>ServicePlanner.AddPlaceholder(p,n,LineAfterSelection()));}
  void AddServiceHeader(){if(Prompt("Name the header","New section") is string n)EditCurrentPlaylist(p=>ServicePlanner.AddSection(p,n,LineAfterSelection()));}

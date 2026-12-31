@@ -55,8 +55,28 @@ public partial class MainWindow{
   inputPulse.Tick+=(_,_)=>{
    if(!liveWasTaken)return;
    if(!InputRunning()){StopLiveInput();return;}
-   audiencePreview.InvalidateVisual();foreach(var surf in outputs.Values)surf.InvalidateVisual();multiAudience?.InvalidateVisual();InvalidateDashboard();
+   FollowLiveInput();
   };inputPulse.Start();
+ }
+ BitmapSource? followedInput;int followedPicture;
+ // The bitmap on the screens is changed in place, so they follow it by themselves. They are drawn again only when another bitmap takes its place,
+ // or where a copy of the finished picture was made, and never for a picture that they have already shown.
+ void FollowLiveInput(){
+  var now=CurrentInput();int picture=LiveSource?.Pictures.Shown??0;
+  if(ReferenceEquals(now,followedInput)&&picture==followedPicture)return;
+  bool other=!ReferenceEquals(now,followedInput);followedInput=now;followedPicture=picture;
+  void follow(Surface? face){if(face is {Off:false}&&(other||face.LiveComposed))face.InvalidateVisual();}
+  follow(audiencePreview);follow(multiAudience);
+  foreach(var face in outputs.Values)follow(face);
+  foreach(var tile in dashboardTiles)follow(tile.Surface);
+ }
+ LiveRun? LiveSource=>networkSelected?networkVideo.Run:liveInput.Run;
+ // Asked for before a preview starts. Both windows share it until PaxCue is closed.
+ VideoWish videoWish=VideoWish.Standard;
+ ComboBox VideoWishChoice(){
+  var choice=new ComboBox{ItemsSource=VideoWish.All,ItemTemplate=NamedTemplate("Label"),SelectedItem=videoWish};
+  choice.SelectionChanged+=(_,_)=>{if(choice.SelectedItem is VideoWish wish)videoWish=wish;};
+  return choice;
  }
  bool HasLiveInput(Snapshot s)=>s.Layers.GetValueOrDefault(Plane.Input)?.Elements.Any(e=>e.Type==ShapeType.LiveInput)==true;
  void SyncLiveInput(Snapshot s){if(liveWasTaken&&!HasLiveInput(s)){liveWasTaken=false;StopInputSources();}}
@@ -66,6 +86,21 @@ public partial class MainWindow{
  }
  void StopLiveInput(){liveWasTaken=false;StopInputSources();if(HasLiveInput(engine.State))engine.Execute(new CueAction(ActionKind.ClearPlanes,Plane.Input));}
  const string InputSafetyPhrases="""
+Input off|Entrada desactivada|Entrée désactivée|Eingang aus|Entrada desligada
+Opening the camera|Abriendo la cámara|Ouverture de la caméra|Kamera wird geöffnet|Abrindo a câmera
+Camera active|Cámara activa|Caméra active|Kamera aktiv|Câmera ativa
+Starting the test pattern|Iniciando la imagen de prueba|Démarrage de la mire|Testbild wird gestartet|Iniciando a imagem de teste
+Input stopped|Entrada detenida|Entrée arrêtée|Eingang gestoppt|Entrada interrompida
+The input stopped.|La entrada se detuvo.|L’entrée s’est arrêtée.|Der Eingang wurde gestoppt.|A entrada parou.
+Network video off|Vídeo en red desactivado|Vidéo réseau désactivée|Netzwerkvideo aus|Vídeo em rede desligado
+Waiting for incoming network video|Esperando vídeo entrante|En attente d’une vidéo entrante|Wartet auf eingehendes Video|Aguardando vídeo de entrada
+Connecting to the video source|Conectando con la fuente de vídeo|Connexion à la source vidéo|Verbindung zur Videoquelle|Conectando à fonte de vídeo
+Network video active|Vídeo en red activo|Vidéo réseau active|Netzwerkvideo aktiv|Vídeo em rede ativo
+Network video disconnected.|Vídeo en red desconectado.|Vidéo réseau déconnectée.|Netzwerkvideo getrennt.|Vídeo em rede desconectado.
+No network video arrived. Check the address and the source.|No llegó ningún vídeo. Comprueba la dirección y la fuente.|Aucune vidéo reçue. Vérifiez l’adresse et la source.|Kein Video empfangen. Adresse und Quelle prüfen.|Nenhum vídeo recebido. Verifique o endereço e a fonte.
+The NDI source stopped.|La fuente NDI se detuvo.|La source NDI s’est arrêtée.|Die NDI-Quelle wurde gestoppt.|A fonte NDI parou.
+Standard|Estándar|Standard|Standard|Padrão
+This source delivers a smaller picture. It is not enlarged.|Esta fuente entrega una imagen más pequeña. No se amplía.|Cette source fournit une image plus petite. Elle n’est pas agrandie.|Diese Quelle liefert ein kleineres Bild. Es wird nicht vergrößert.|Esta fonte fornece uma imagem menor. Ela não é ampliada.
 Camera preview is video only.|La vista previa de la cámara no incluye audio.|L’aperçu de la caméra est sans son.|Kameravorschau ohne Ton.|A prévia da câmera não inclui áudio.
 Video only. Credentials stay in this session.|Solo vídeo. Las credenciales duran solo esta sesión.|Vidéo seule. Les identifiants restent limités à cette session.|Nur Video. Zugangsdaten gelten nur für diese Sitzung.|Somente vídeo. As credenciais valem apenas nesta sessão.
 Network video input|Entrada de vídeo en red|Entrée vidéo réseau|Netzwerkvideoeingang|Entrada de vídeo em rede
@@ -92,16 +127,17 @@ Preview a ready input first.|Primero comprueba la vista previa de la entrada.|La
     if(devices.Items.Count==0)feedback.Text=T("No cameras found.");
    }catch(Exception e){feedback.Text=e.Message;}finally{find.IsEnabled=true;}
   };
-  panel.Children.Add(Label("Camera"));panel.Children.Add(ProductionLine(devices,find));
+  var size=VideoWishChoice();
+  panel.Children.Add(ProductionPair("Camera",ProductionLine(devices,find),"Picture size",size,200));
   var guidance=ProductionStatus();panel.Children.Add(guidance);
   var image=ProductionField(new Image{Height=244,Stretch=Stretch.Uniform},"Preview");
   panel.Children.Add(new Border{Background=Brushes.Black,Child=image});panel.Children.Add(status);
   var session=new VideoPreviewSession(this,VideoSource.Camera);
   var preview=ProductionButton("Start selected preview",feedback,()=>{
    if(devices.SelectedItem is not CameraDevice d){feedback.Text=T("Select a camera.");return;}
-   session.Preview(()=>liveInput.Start(d));
+   session.Preview(()=>liveInput.Start(d,false,videoWish));
   });
-  var synthetic=ProductionButton("Synthetic test pattern",feedback,()=>session.Preview(()=>liveInput.Start(null,true)));
+  var synthetic=ProductionButton("Synthetic test pattern",feedback,()=>session.Preview(()=>liveInput.Start(null,true,videoWish)));
   var take=Primary(ProductionButton("Take input live",feedback,session.Take));
   var clear=ProductionButton("Clear / stop camera",feedback,session.Clear);
   panel.Children.Add(ProductionActions(preview,synthetic,take,clear,Mini("Close",w.Close)));
@@ -113,14 +149,15 @@ Preview a ready input first.|Primero comprueba la vista previa de la entrada.|La
    string text=(on?T("Live")+"    ":"")+liveInput.Status;
    if(status.Text!=text)status.Text=text;
    status.Foreground=on?Good:TextMain;
-   synthetic.IsEnabled=session.CanPreview;
+   synthetic.IsEnabled=size.IsEnabled=session.CanPreview;
    preview.IsEnabled=synthetic.IsEnabled&&devices.SelectedItem is CameraDevice;
    take.IsEnabled=session.CanTake;clear.IsEnabled=session.CanClear;
-   guidance.Text=synthetic.IsEnabled?T("Camera preview is video only."):session.Notice;
+   guidance.Text=synthetic.IsEnabled?T(liveInput.Run?.Smaller==true?"This source delivers a smaller picture. It is not enlarged.":"Camera preview is video only."):session.Notice;
    guidance.Foreground=synthetic.IsEnabled?TextMuted:Warn;
   }
   devices.SelectionChanged+=(_,_)=>draw();
   var poll=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};poll.Tick+=(_,_)=>draw();draw();poll.Start();
-  w.Closed+=(_,_)=>{poll.Stop();session.Close();};w.ShowDialog();
+  w.Closed+=(_,_)=>{poll.Stop();session.Close();};
+  if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();}else w.ShowDialog();
  }
 }

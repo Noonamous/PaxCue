@@ -57,7 +57,15 @@ public sealed partial class Engine{
  }
  Pin? mainPin,noticePin,cursorPin;
  int cut=-1;
- public bool BetweenGroups=>cut>=0;
+ // Coming back after an interruption. Nothing is live, but Next knows where to start.
+ CuePointer? resume;
+ public bool BetweenGroups=>cut>=0&&resume==null;
+ /// <summary>Places Next on this cue without showing it. False when something is already live or the cue is gone.</summary>
+ public bool ResumeAt(CuePointer place){
+  if(State.TakeSerial>0||State.Current!=null||cursor>=0)return false;int at=Array.FindIndex(list,place.Matches);if(at<0)return false;
+  resume=place;cut=at;nextForCursor=-2;return true;
+ }
+ public int ResumeIndex=>resume!=null?cut:-1;
  public Occurrence? Located(Occurrence? live){
   if(live==null)return null;
   if(ReferenceEquals(mainPin?.Taken,live))return mainPin!.Where.At;
@@ -65,7 +73,7 @@ public sealed partial class Engine{
   return live;
  }
  void SetTaken(Occurrence c,bool notice){
-  cut=-1;cursorPin=new Pin(c);if(notice)noticePin=cursorPin;else mainPin=cursorPin;
+  cut=-1;resume=null;cursorPin=new Pin(c);if(notice)noticePin=cursorPin;else mainPin=cursorPin;
  }
  public void LoadDraft(Workspace d,Guid pl)=>LoadDraft(d,pl,null);
  public void LoadDraft(Workspace d,Guid pl,OrderShift? shift){
@@ -74,6 +82,7 @@ public sealed partial class Engine{
   bool exact=cursorPin!=null&&shift?.Entry==cursorPin.Taken.Entry&&shift.Playlist==pl;
   var pointer=exact?cursorPin!.Where.At is {} matched?CuePointer.From(matched):null:
     lastTaken is Occurrence c?DraftChange.RemapOccurrence(list,next,CuePointer.From(c)):null;
+  if(resume!=null){var moved=shift!=null&&shift.Playlist==pl&&shift.Entry==resume.EntryId?shift.Map(resume):DraftChange.RemapOccurrence(list,next,resume);if(moved.CueId!=Guid.Empty)resume=moved;}
   draft=d;list=next;cut=-1;cursor=pointer==null?-1:Array.FindIndex(next,pointer.Matches);
   if(cursorPin?.Where is {At:null,Gap:>=0} gap&&service.Entries.Any(e=>e.Id==cursorPin.Taken.Entry)){
    var id=cursorPin.Taken.Entry;
@@ -82,5 +91,7 @@ public sealed partial class Engine{
    if(cut<0)cut=next.Length;
    cursor=-1;lastTaken=null;
   }else if(cursor>=0)lastTaken=next[cursor];
+  // Looking at another service in between does not lose the place.
+  if(resume!=null&&cursor<0)cut=Array.FindIndex(next,resume.Matches);
  }
 }

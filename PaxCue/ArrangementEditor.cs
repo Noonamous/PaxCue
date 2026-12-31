@@ -12,64 +12,22 @@ public partial class MainWindow{
  Window? arrangementWindow,screensWindow;
  static readonly string[] PartColors=["#3F7CAC","#B0514F","#8067A8","#4B8C6B","#C98B3C","#2B9CBA","#B0508F","#6E7278"];
  Window Sheet(string title,UIElement content,double width,double height){
-  var w=new Window{Title=T(title),Owner=this,Width=width,Height=Math.Min(height,SystemParameters.WorkArea.Height),MinWidth=Math.Min(width,680),MinHeight=440,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Panel,Foreground=TextMain,FontFamily=FontFamily,FontSize=12,ShowInTaskbar=false,Resources=Resources,Content=content};WindowFrame.Dress(w);
+  var w=new Window{Title=T(title),Owner=this,Width=Math.Min(width,SystemParameters.WorkArea.Width),Height=Math.Min(height,SystemParameters.WorkArea.Height),MinWidth=Math.Min(Math.Min(width,680),SystemParameters.WorkArea.Width),MinHeight=Math.Min(440,SystemParameters.WorkArea.Height),WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Panel,Foreground=TextMain,FontFamily=FontFamily,FontSize=13,ShowInTaskbar=false,UseLayoutRounding=true,Resources=Resources,Content=content};WindowFrame.Dress(w);
   w.PreviewKeyDown+=(_,e)=>{var key=e.Key==Key.System?e.SystemKey:e.Key;if(key is Key.F8 or Key.F9 or Key.F10)e.Handled=DispatchOperatorKey(key,Keyboard.Modifiers,e.IsRepeat,OperatorInputFocus.Editing);else if(key==Key.Escape&&!(Keyboard.FocusedElement is ComboBox{IsDropDownOpen:true})){w.Close();e.Handled=true;}};return w;
  }
  void Present(Window w){if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();}else w.ShowDialog();}
  void GroupEditor(){
-  if(Selected is not Presentation original)return;var work=original;int part=0,at=-1;Guid? chosen=original.Arrangements.FirstOrDefault()?.Id;bool drawing=false;
-  var dock=new DockPanel{Margin=new Thickness(20)};var w=Sheet(T("Parts and order")+" ("+original.Title+")",dock,940,660);arrangementWindow=w;w.Closed+=(_,_)=>arrangementWindow=null;
-  var bottom=new DockPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(bottom,Dock.Bottom);dock.Children.Add(bottom);var actions=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(actions,Dock.Right);bottom.Children.Add(actions);var status=new TextBlock{Foreground=TextMuted,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,12,0)};bottom.Children.Add(status);
-  void say(string s,bool warn=false){status.Text=s;status.Foreground=warn?Warn:TextMuted;}
-  Button act(string label,Action run,string? tip=null)=>Mini(label,()=>{try{run();}catch(Exception e) when(e is InvalidDataException or InvalidOperationException or ArgumentException){say(e.Message,true);}},tip);
-  Button icon(string glyph,string name,Action run)=>IconButton(glyph,name,()=>{try{run();}catch(Exception e) when(e is InvalidDataException or InvalidOperationException){say(e.Message,true);}},11);
-  var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(330)});grid.ColumnDefinitions.Add(new(){Width=new GridLength(24)});grid.ColumnDefinitions.Add(new());dock.Children.Add(grid);
-  TextBlock heading(string s)=>new(){Text=T(s),FontSize=14,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
-  var left=new DockPanel();grid.Children.Add(left);var leftHead=new DockPanel{Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(leftHead,Dock.Top);left.Children.Add(leftHead);Action redraw=()=>{};var newPart=act("New part",()=>{work=work with{Groups=[..work.Groups,new(Guid.NewGuid(),"New part",PartColors[work.Groups.Length%PartColors.Length],[])]};part=work.Groups.Length-1;redraw();});DockPanel.SetDock(newPart,Dock.Right);leftHead.Children.Add(newPart);leftHead.Children.Add(heading("Parts"));
-  var details=new StackPanel{Margin=new Thickness(0,10,0,0)};var detailScroll=new ScrollViewer{Content=details,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=290};
-  left.SizeChanged+=(_,e)=>{if(e.HeightChanged)detailScroll.MaxHeight=Math.Max(110,e.NewSize.Height*.56);};
-  DockPanel.SetDock(detailScroll,Dock.Bottom);left.Children.Add(detailScroll);var parts=new ListBox{HorizontalContentAlignment=HorizontalAlignment.Stretch};AutomationProperties.SetName(parts,"Song parts");left.Children.Add(parts);
-  var right=new DockPanel();Grid.SetColumn(right,2);grid.Children.Add(right);var rightHead=new DockPanel{Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(rightHead,Dock.Top);right.Children.Add(rightHead);var orderTools=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(orderTools,Dock.Right);rightHead.Children.Add(orderTools);rightHead.Children.Add(heading("Song order"));
-  var pickRow=new DockPanel{Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(pickRow,Dock.Top);right.Children.Add(pickRow);var pick=new ComboBox{Width=190,ItemTemplate=NamedTemplate("Name"),Margin=new Thickness(0,0,8,0)};AutomationProperties.SetName(pick,"Saved song orders");pickRow.Children.Add(pick);var title=new TextBox{ToolTip=T("Song order name")};AutomationProperties.SetName(title,"Song order name");pickRow.Children.Add(title);
-  var moves=new WrapPanel{Margin=new Thickness(0,8,0,0)};DockPanel.SetDock(moves,Dock.Bottom);right.Children.Add(moves);var chips=new WrapPanel();var empty=Note("");right.Children.Add(new Border{Background=Base,CornerRadius=new CornerRadius(4),Padding=new Thickness(8),Child=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false,Content=new StackPanel{Children={chips,empty}}}});
-  Arrangement? current()=>work.Arrangements.FirstOrDefault(a=>a.Id==chosen);
-  void keep(Arrangement a)=>work=work with{Arrangements=work.Arrangements.Any(x=>x.Id==a.Id)?work.Arrangements.Select(x=>x.Id==a.Id?a:x).ToArray():[..work.Arrangements,a]};
-  void make(string name,Guid[] order){var n=name;int k=2;while(work.Arrangements.Any(a=>a.Name.Equals(n,StringComparison.OrdinalIgnoreCase)))n=name+" "+k++;var a=new Arrangement(Guid.NewGuid(),n,order);keep(a);chosen=a.Id;at=-1;draw();}
-  Guid[] order()=>current()?.GroupIds??work.Groups.Select(g=>g.Id).ToArray();
-  // Changing the written order starts a saved one, so the parts themselves never move.
-  void set(IEnumerable<Guid> next,int select){var ids=next.ToArray();if(current() is Arrangement a)keep(a with{GroupIds=ids});else{make("Song order",ids);}at=Math.Clamp(select,-1,ids.Length-1);draw();}
-  void move(int from,int to){var x=order().ToList();if(from<0||to<0||from>=x.Count||to>=x.Count||from==to)return;var id=x[from];x.RemoveAt(from);x.Insert(to,id);set(x,to);}
-  void addPart(Guid id){var x=order().ToList();int where=at<0?x.Count:at+1;x.Insert(where,id);set(x,where);}
-  void remove(){if(at<0)return;var x=order().ToList();if(x.Count==1)throw new InvalidOperationException("A song order needs at least one part.");x.RemoveAt(at);set(x,Math.Min(at,x.Count-1));}
-  void edit(Func<Group,Group> change){int i=part;work=work with{Groups=work.Groups.Select((g,n)=>n==i?change(g):g).ToArray()};draw();}
-  void draw(){
-   drawing=true;var by=work.Groups.ToDictionary(g=>g.Id);var cues=work.Cues.ToDictionary(c=>c.Id);part=Math.Clamp(part,0,Math.Max(0,work.Groups.Length-1));
-   parts.Items.Clear();foreach(var g in work.Groups){var row=new DockPanel{MinHeight=26};var strip=new Border{Width=9,Height=9,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Center,Background=ToneOr(g.Color,"#4A4A50"),Margin=new Thickness(0,0,10,0)};DockPanel.SetDock(strip,Dock.Left);row.Children.Add(strip);var add=icon("\uE710","Add "+g.Name+" to the order",()=>addPart(g.Id));DockPanel.SetDock(add,Dock.Right);row.Children.Add(add);var n=Small(g.CueIds.Length==1?"1 slide":g.CueIds.Length+" slides",11);DockPanel.SetDock(n,Dock.Right);row.Children.Add(n);row.Children.Add(Small(g.Name,13,TextMain));var item=new ListBoxItem{Content=row};AutomationProperties.SetName(item,g.Name);parts.Items.Add(item);}
-   parts.SelectedIndex=work.Groups.Length==0?-1:part;details.Children.Clear();
-   if(work.Groups.Length>0){var g=work.Groups[part];var name=new TextBox{Text=g.Name};AutomationProperties.SetName(name,"Part name");name.LostKeyboardFocus+=(_,_)=>{if(name.Text.Trim()!=""&&name.Text.Trim()!=work.Groups.FirstOrDefault(x=>x.Id==g.Id)?.Name){work=work with{Groups=work.Groups.Select(x=>x.Id==g.Id?x with{Name=name.Text.Trim()}:x).ToArray()};Dispatcher.BeginInvoke(draw);}};details.Children.Add(name);
-    var colors=new WrapPanel{Margin=new Thickness(0,8,0,8)};foreach(var c in PartColors){var b=new Button{Width=26,Height=26,MinHeight=26,Padding=new Thickness(0),ToolTip=c,Margin=new Thickness(0,0,6,0),Background=Tone(c),BorderThickness=new Thickness(2),BorderBrush=c.Equals(g.Color,StringComparison.OrdinalIgnoreCase)?Brushes.White:Tone(c)};AutomationProperties.SetName(b,"Part color "+c);b.Click+=(_,_)=>edit(x=>x with{Color=c});colors.Children.Add(b);}details.Children.Add(colors);
-    for(int i=0;i<g.CueIds.Length;i++){int k=i;var c=cues[g.CueIds[i]];var row=new DockPanel{Background=Rail,Margin=new Thickness(0,0,0,2)};var tools=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(tools,Dock.Right);row.Children.Add(tools);var up=icon("\uE70E","Move "+c.Name+" up",()=>edit(x=>{var ids=x.CueIds.ToArray();(ids[k-1],ids[k])=(ids[k],ids[k-1]);return x with{CueIds=ids};}));up.IsEnabled=k>0;tools.Children.Add(up);
-     var to=MenuButton("\uE8DE","Move "+c.Name+" to another part",work.Groups.Where(x=>x.Id!=g.Id).Select<Group,(string Label,Action? Run)>(x=>(x.Name,(Action?)(()=>{work=work with{Groups=work.Groups.Select(y=>y.Id==g.Id?y with{CueIds=y.CueIds.Where((_,n)=>n!=k).ToArray()}:y.Id==x.Id?y with{CueIds=[..y.CueIds,c.Id]}:y).ToArray()};draw();}))).ToArray());to.IsEnabled=work.Groups.Length>1;tools.Children.Add(to);
-     var words=Small(string.Join("  ",c.Visual.Elements.Where(PublicCueWords).Select(e=>e.Value.Replace("\r","").Replace("\n","  "))) is {Length:>0} t?t:c.Name,12,TextMain);words.Margin=new Thickness(8,0,4,0);words.ToolTip=words.Text;row.Children.Add(words);details.Children.Add(row);}
-    var loose=work.Cues.Where(c=>!work.Groups.Any(x=>x.CueIds.Contains(c.Id))).ToArray();foreach(var c in loose)details.Children.Add(act("Add unused slide: "+c.Name,()=>edit(x=>x with{CueIds=[..x.CueIds,c.Id]})));
-    var drop=act("Delete part",()=>{if(work.Arrangements.Any(a=>a.GroupIds.Contains(g.Id)))throw new InvalidOperationException($"{g.Name} is still used in a song order. Remove it there first.");if(g.CueIds.Any(id=>!work.Groups.Any(x=>x.Id!=g.Id&&x.CueIds.Contains(id))))throw new InvalidOperationException($"Move the slides in {g.Name} to another part first, so no slide is lost.");work=work with{Groups=work.Groups.Where(x=>x.Id!=g.Id).ToArray()};draw();});drop.HorizontalAlignment=HorizontalAlignment.Left;drop.Margin=new Thickness(0,8,0,0);details.Children.Add(drop);}
-   var options=new[]{new Arrangement(Guid.Empty,"As written",[])}.Concat(work.Arrangements).ToArray();pick.ItemsSource=options;pick.SelectedItem=options.FirstOrDefault(a=>a.Id==chosen)??options[0];title.Text=current()?.Name??"As written";title.Visibility=current()==null?Visibility.Collapsed:Visibility.Visible;
-   chips.Children.Clear();var ids=order();at=Math.Min(at,ids.Length-1);for(int i=0;i<ids.Length;i++){int k=i;var g=by[ids[i]];var face=new TextBlock{Text=g.Name,FontSize=13,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
-    var chip=new Button{Content=face,Margin=new Thickness(0,0,6,6),Padding=new Thickness(12,6,12,6),AllowDrop=true,Background=CueTone(ToneOr(g.Color,"#4A4A50")),BorderBrush=k==at?FocusBlue:Brushes.Transparent,ToolTip="Drag to move. Alt+Left and Alt+Right also move it, Delete removes it."};AutomationProperties.SetName(chip,$"{k+1}. {g.Name}");Point down=default;
-    chip.Click+=(_,_)=>{at=k;draw();(chips.Children[k] as Button)?.Focus();};chip.PreviewMouseLeftButtonDown+=(_,e)=>down=e.GetPosition(chip);chip.PreviewMouseMove+=(_,e)=>{if(e.LeftButton!=MouseButtonState.Pressed)return;var d=e.GetPosition(chip)-down;if(Math.Abs(d.X)<6&&Math.Abs(d.Y)<6)return;DragGhost.Run(chip,chip,new DataObject("presenter-part",k),DragDropEffects.Move);e.Handled=true;};
-    chip.DragOver+=(_,e)=>{e.Effects=e.Data.GetDataPresent("presenter-part")?DragDropEffects.Move:DragDropEffects.None;if(e.Data.GetData("presenter-part") is int from&&from!=k)DropMark.Show(chip,from<k?DropSide.Right:DropSide.Left);else DropMark.Clear();e.Handled=true;};chip.DragLeave+=(_,_)=>DropMark.Clear();chip.Drop+=(_,e)=>{DropMark.Clear();if(e.Data.GetData("presenter-part") is int from){e.Handled=true;Dispatcher.BeginInvoke(()=>move(from,k));}};
-    chip.PreviewKeyDown+=(_,e)=>{var key=e.Key==Key.System?e.SystemKey:e.Key;int dir=key==Key.Left?-1:key==Key.Right?1:0;if(dir!=0&&Keyboard.Modifiers==ModifierKeys.Alt){move(k,k+dir);e.Handled=true;}else if(key==Key.Delete){at=k;try{remove();}catch(InvalidOperationException x){say(x.Message,true);}e.Handled=true;}else return;if(at>=0&&at<chips.Children.Count)(chips.Children[at] as Button)?.Focus();};chips.Children.Add(chip);}
-   empty.Text=ids.Length==0?"This song has no parts yet. Choose New part to start.":"";foreach(var b in moves.Children.OfType<Button>()){
-    var name=AutomationProperties.GetName(b);
-    b.IsEnabled=at>=0&&name switch{"Move left"=>at>0,"Move right"=>at+1<ids.Length,"Remove"=>ids.Length>1,_=>true};
-   }
-   say($"{ids.Sum(id=>by[id].CueIds.Length)} slides in this order"+(current()==null?".  Changing it saves a new song order.":"."));drawing=false;
-  }
-  redraw=draw;orderTools.Children.Add(act("New",()=>make("Song order",work.Groups.Select(g=>g.Id).ToArray())));orderTools.Children.Add(act("Duplicate",()=>make((current()?.Name??"Song order")+" copy",order())));
-  orderTools.Children.Add(act("Delete",()=>{if(current() is not Arrangement a)throw new InvalidOperationException("The written order always stays available.");int used=doc.Playlists.Count(p=>p.Entries.Any(e=>e.ArrangementId==a.Id));if(used>0)throw new InvalidOperationException($"{a.Name} is used by {used} service{(used==1?"":"s")}. Choose another order there first.");work=work with{Arrangements=work.Arrangements.Where(x=>x.Id!=a.Id).ToArray()};chosen=work.Arrangements.FirstOrDefault()?.Id;at=-1;draw();}));
-  moves.Children.Add(act("Move left",()=>move(at,at-1)));moves.Children.Add(act("Move right",()=>move(at,at+1)));moves.Children.Add(act("Repeat",()=>addPart(order()[at])));moves.Children.Add(act("Remove",remove));
-  parts.SelectionChanged+=(_,_)=>{if(!drawing&&parts.SelectedIndex>=0&&parts.SelectedIndex!=part){part=parts.SelectedIndex;Dispatcher.BeginInvoke(draw);}};pick.SelectionChanged+=(_,_)=>{if(!drawing&&pick.SelectedItem is Arrangement a){chosen=a.Id==Guid.Empty?null:a.Id;at=-1;draw();}};title.TextChanged+=(_,_)=>{if(!drawing&&current() is Arrangement a&&title.Text.Trim()!="")keep(a with{Name=title.Text.Trim()});};
-  actions.Children.Add(Mini("Cancel",w.Close));actions.Children.Add(Primary(act("Save song order",()=>{if(work!=original){Replace(work);state.Text="Saved the parts and order of "+work.Title+".";}w.Close();})));draw();Present(w);
+  if(Selected is not Presentation song){state.Text=T("Choose a presentation first.");return;}
+  var entry=!browsing&&library.Visibility!=Visibility.Visible&&OrderEntry() is Entry row&&row.PresentationId==song.Id?row:null;
+  GroupEditor(song,entry);
+ }
+ void GroupEditor(Presentation song,Entry? entry){
+  if(arrangementWindow is {} open){open.Activate();return;}
+  if(!ReferenceEquals(doc.Library.FirstOrDefault(p=>p.Id==song.Id),song))
+   throw new InvalidOperationException(T("This presentation changed. Reopen its arrangement."));
+  if(entry!=null&&!doc.Playlists.Any(p=>p.Id==playlist&&p.Entries.Any(e=>e.Id==entry.Id&&e.PresentationId==song.Id)))
+   entry=null; // A smart service has no persisted entry to reassign.
+  new SongOrderEditor(this,song,entry).Show();
  }
  // Everything about screens in one place: what is open, what is connected, and the saved setups.
  void OpenSavedScreen(DisplayProfile p){
@@ -81,12 +39,15 @@ public partial class MainWindow{
   OpenOutput(p.Stage,screen,mask,p);
  }
  void ScreensPanel(){
-  var dock=new DockPanel{Margin=new Thickness(20,14,14,12)};var w=Sheet("Screens",dock,740,652);screensWindow=w;w.Closed+=(_,_)=>screensWindow=null;
+  var dock=new DockPanel{Margin=new Thickness(24,9,16,14)};var w=Sheet("Screens",dock,830,676);screensWindow=w;w.Closed+=(_,_)=>screensWindow=null;
   var status=new TextBlock{Foreground=Warn,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
-  AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Assertive);
+  LiveRegions.Region(status,System.Windows.Automation.AutomationLiveSetting.Assertive);
   var foot=new DockPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(foot,Dock.Bottom);dock.Children.Add(foot);
-  var close=Mini("Done",w.Close);DockPanel.SetDock(close,Dock.Right);foot.Children.Add(close);foot.Children.Add(status);
+  var close=Mini("Done",w.Close);close.Padding=new Thickness(22,5,22,5);close.MinHeight=34;close.BorderBrush=Ui.Edge;DockPanel.SetDock(close,Dock.Right);foot.Children.Add(close);foot.Children.Add(status);
   var list=new StackPanel{Margin=new Thickness(0,0,8,0)};
+  var statusLine=new DockPanel{Margin=new Thickness(0,0,4,4)};
+  var banner=new Border{Child=statusLine,Padding=new Thickness(14,11,12,8),Margin=new Thickness(0,0,8,10),CornerRadius=new CornerRadius(12),Background=Ui.Panel};
+  DockPanel.SetDock(banner,Dock.Top);dock.Children.Add(banner);
   dock.Children.Add(new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
   Button act(string label,Action run,string? tip=null)=>Mini(label,()=>{
    try{run();status.Text="";}catch(Exception e) when(e is InvalidOperationException or InvalidDataException or ArgumentException){status.Text=e.Message;return;}
@@ -95,35 +56,65 @@ public partial class MainWindow{
   void next(Action action){w.Close();action();}
   static string friendly(string device)=>T("Display")+" "+device.Replace(@"\\.\DISPLAY","");
   void heading(string name,params Button[] commands){
-   var h=new DockPanel{Margin=new Thickness(0,list.Children.Count==0?0:14,0,6)};
+   var h=new DockPanel{Margin=new Thickness(0,list.Children.Count==0?0:17,0,8),MinHeight=26};
    var tools=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(tools,Dock.Right);
-   foreach(var b in commands)tools.Children.Add(b);h.Children.Add(tools);
-   h.Children.Add(new TextBlock{Text=T(name),FontSize=15,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
-   list.Children.Add(h);
+   foreach(var b in commands){b.Margin=new Thickness(7,0,0,0);b.MinHeight=31;tools.Children.Add(b);}
+   h.Children.Add(tools);
+   var title=Ui.Words(name,17,Ui.Text,true);title.FontFamily=Ui.Display;
+   AutomationProperties.SetHeadingLevel(title,AutomationHeadingLevel.Level2);
+   h.Children.Add(title);list.Children.Add(h);
   }
   void row(string name,string detail,string state,Brush ink,params Button[] buttons){
-   var line=new DockPanel{Margin=new Thickness(0,0,0,2),Background=Ui.Shade};
-   var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(8,0,4,0),VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(tools,Dock.Right);
-   foreach(var b in buttons){b.Margin=new Thickness(0,0,5,0);tools.Children.Add(b);}
+   var line=new DockPanel{Margin=new Thickness(12,8,10,8)};
+   var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(7,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+   DockPanel.SetDock(tools,Dock.Right);
+   foreach(var b in buttons){
+    b.Margin=new Thickness(0,0,5,0);b.MinHeight=31;b.Background=Brushes.Transparent;b.BorderBrush=Ui.Edge;
+    tools.Children.Add(b);
+   }
    line.Children.Add(tools);
-   if(state.Length>0){var signal=Small(state,12,ink);signal.Margin=new Thickness(6,0,6,0);DockPanel.SetDock(signal,Dock.Right);line.Children.Add(signal);}
-   var words=new StackPanel{Margin=new Thickness(10,7,6,7),VerticalAlignment=VerticalAlignment.Center};
-   words.Children.Add(new TextBlock{Text=name,ToolTip=name,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextTrimming=TextTrimming.CharacterEllipsis});
+   if(state.Length>0){
+    var signal=SignalLabel(state,ink);
+    DockPanel.SetDock(signal,Dock.Right);line.Children.Add(signal);
+   }
+   var icon=Ui.Glyph("\uE7F4",17,TextMuted);icon.Margin=new Thickness(2,0,14,0);
+   DockPanel.SetDock(icon,Dock.Left);line.Children.Add(icon);
+   var words=new StackPanel{Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center};
+   words.Children.Add(new TextBlock{Text=name,ToolTip=name,FontSize=14,FontWeight=FontWeights.SemiBold,Foreground=TextMain,TextTrimming=TextTrimming.CharacterEllipsis});
    if(detail!="")words.Children.Add(new TextBlock{Text=detail,FontSize=12,TextWrapping=TextWrapping.Wrap,Foreground=TextMuted,Margin=new Thickness(0,2,0,0)});
-   line.Children.Add(words);list.Children.Add(line);
+   line.Children.Add(words);
+   var shell=new Border{Child=line,Background=Ui.Panel,CornerRadius=new CornerRadius(9),Margin=new Thickness(0,0,0,5)};
+   AutomationProperties.SetName(shell,name);
+   AutomationProperties.SetItemStatus(shell,T(state));list.Children.Add(shell);
+  }
+  string previous="",seen="";
+  void updateSignal(){
+   var signal=DeskSignal();
+   var detail=signal.Detail;
+   if(outputs.Count>0)detail=string.Format(T("{0} open · {1} on displays · {2} local"),outputs.Count,destinations.Count,outputs.Count-destinations.Count);
+   if(previous==signal.Label+detail)return;
+   previous=signal.Label+detail;statusLine.Children.Clear();
+   var mark=Ui.Glyph(signal.Icon,19,signal.Ink);mark.Margin=new Thickness(0,1,12,0);
+   DockPanel.SetDock(mark,Dock.Left);statusLine.Children.Add(mark);
+   var label=Ui.Words(signal.Label,16,signal.Ink,true);label.Margin=new Thickness(0,1,16,0);
+   DockPanel.SetDock(label,Dock.Left);statusLine.Children.Add(label);
+   var description=Ui.Words("",13,TextMuted);description.Text=detail;description.TextWrapping=TextWrapping.Wrap;
+   statusLine.Children.Add(description);banner.ToolTip=signal.Detail;
+   AutomationProperties.SetName(banner,signal.Label+". "+detail);
   }
   void draw(){
-   var saved=doc.Displays??[];list.Children.Clear();
+   seen=signature();updateSignal();var saved=doc.Displays??[];list.Children.Clear();
    if(outputs.Count>0){
     var listTools=new List<Button>();
     if(outputs.Count>1){bool all=outputs.Values.All(x=>x.Off);listTools.Add(act(all?"Turn every picture on":"Turn every picture off",()=>{foreach(var o in outputs.Keys.ToArray())if(outputs[o].Off==all)ToggleScreen(o);}));}
     heading("Open now",listTools.ToArray());
     foreach(var o in outputs.Keys.ToArray()){
      bool off=outputs[o].Off;var name=profileWindows.GetValueOrDefault(o)?.Name??o.Title;
-     var detail=destinations.TryGetValue(o,out var device)?friendly(device):T("Window on this computer");
+     var detail=T(outputs[o].IsStage?"Stage":"Audience")+"   ·   "+
+      (destinations.TryGetValue(o,out var device)?friendly(device):T("Window on this computer"));
      var picture=act(off?"Turn picture on":"Turn picture off",()=>ToggleScreen(o),off?"Restore the picture on this screen":"The screen stays black and keeps its signal");
      AutomationProperties.SetName(picture,T(off?"Turn picture on":"Turn picture off")+"    "+name);
-     row(name,detail,off?"Picture off":"Open",off?Warn:Good,picture,act("Close",o.Close,"Close "+name));
+     row(name,detail,off?"Picture off":destinations.ContainsKey(o)?"Display open":"Window open",off?Warn:Good,picture,act("Close",o.Close,"Close "+name));
     }
    }
    var screens=ConnectedScreens;
@@ -149,7 +140,16 @@ public partial class MainWindow{
     var layout=p.Stage?p.StageLayout??T("Follows the stage layout"):p.Look??T("Follows the live look");
     var detail=role+" ("+target+")    "+layout;
     if(open||!p.Enabled)row(p.Name,detail,open?"Open":"Disabled",open?Good:TextMuted);
-    else row(p.Name,detail,"",TextMuted,act("Open",()=>OpenSavedScreen(p),"Open "+p.Name));
+    else{
+     bool unavailable=p.Device!=""&&!screens.Any(s=>!s.Primary&&s.DeviceName==p.Device);
+     bool inUse=p.Device!=""&&destinations.Values.Contains(p.Device,StringComparer.OrdinalIgnoreCase);
+     var button=act("Open",()=>OpenSavedScreen(p),"Open "+p.Name);
+     if(unavailable||inUse){
+      button.IsEnabled=false;
+      button.ToolTip=T(unavailable?"Assigned monitor not available":"Monitor already assigned");
+     }
+     row(p.Name,detail,unavailable?"Screen missing":inUse?"In use":"",unavailable||inUse?Warn:TextMuted,button);
+    }
    }
    heading("Rehearse and check");var check=new WrapPanel();list.Children.Add(check);
    check.Children.Add(act("Audience window",()=>OpenOutput(false,null)));check.Children.Add(act("Stage window",()=>OpenOutput(true,null)));
@@ -157,6 +157,17 @@ public partial class MainWindow{
    check.Children.Add(act("Multiview",ShowMultiview));check.Children.Add(act("Output dashboard",ShowOutputDashboard));check.Children.Add(act("NDI…",()=>next(NdiPanel)));
    list.Children.Add(Note("Disconnected outputs stay closed until you reopen them."));
   }
+  // A disconnected display or a window closed from its caption can change
+  // independently of this sheet. Rebuild only on an actual topology change.
+  string signature()=>string.Join("|",outputs.Select(x=>$"{x.Key.GetHashCode()}:{x.Value.Off}"))+";"+
+      string.Join("|",ConnectedScreens.Select(x=>$"{x.DeviceName}:{x.Bounds}:{x.Primary}"));
+  var watch=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+  watch.Tick+=(_,_)=>{
+   if(!w.IsVisible)return;
+   var key=signature();
+   if(key!=seen){seen=key;draw();}else updateSignal();
+  };
+  w.Closed+=(_,_)=>watch.Stop();w.Loaded+=(_,_)=>watch.Start();
   draw();Present(w);
  }
 }

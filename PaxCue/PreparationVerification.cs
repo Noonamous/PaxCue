@@ -39,7 +39,17 @@ public partial class MainWindow{
  async Task<string> VerifySlideMenu(Func<Task> settle){
   var live=engine.State;void same(string at)=>Must(ReferenceEquals(engine.State.Current,live.Current)&&engine.State.Layers.SequenceEqual(live.Layers)&&engine.State.TakeSerial==live.TakeSerial,"live program changed after "+at);
   await settle();var start=doc;Occurrence slide()=>engine.Sequence[3];ContextMenu menu(){var m=new ContextMenu();FillCueMenu(m,slide(),3);return m;}
-  MenuItem find(ItemsControl m,params string[] path){ItemsControl at=m;foreach(var name in path)at=at.Items.OfType<MenuItem>().FirstOrDefault(i=>System.Windows.Automation.AutomationProperties.GetName(i)==name)??throw new InvalidOperationException("Preparation check failed: no menu item "+string.Join(" > ",path));return (MenuItem)at;}
+  MenuItem find(ItemsControl m,params string[] path){
+#if !MAC
+   path=path[0] switch {
+    "Transition" when path[1]=="Circle open"=>["Motion","Transition","Shape",path[1]],
+    "Transition" or "Text animation"=>["Motion",..path],
+    "Theme"=>["Appearance",..path],
+    "Add action" or "Remove action (2)"=>["Timing and actions",..path],
+    _=>path
+   };
+#endif
+   ItemsControl at=m;foreach(var name in path)at=at.Items.OfType<MenuItem>().FirstOrDefault(i=>System.Windows.Automation.AutomationProperties.GetName(i)==name)??throw new InvalidOperationException("Preparation check failed: no menu item "+string.Join(" > ",path));return (MenuItem)at;}
   void choose(params string[] path){var i=find(menu(),path);Must(i.IsEnabled,string.Join(" > ",path)+" is disabled");var before=doc;i.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));Must(!ReferenceEquals(before,doc),string.Join(" > ",path)+" did nothing: "+state.Text);same(path[^1]);}
   Cue now()=>CueOf(slide());
   choose("Transition","Circle open");choose("Transition","Speed","1 second");Must(now().Transition==TransitionKind.CircleOpen&&now().TransitionSeconds==1&&find(menu(),"Transition","Circle open").IsChecked,"transition from menu");choose("Transition","Use on the whole presentation");Must(SongOf(slide()).Cues.All(c=>c.Transition==TransitionKind.CircleOpen),"transition everywhere");
@@ -48,7 +58,13 @@ public partial class MainWindow{
   Occurrence tagged()=>engine.Sequence.First(o=>o.Section=="Tag");Must(tagged().CueId==live.Current!.CueId,"group starts at the slide");choose("Add action","Audience look","Lyrics only");choose("Add action","Timer","Start 5 minute countdown");Must(now().Actions.Length==2,"actions added");choose("Remove action (2)","Look: Lyrics only");Must(now().Actions.Single().Kind==ActionKind.StartTimer,"action removed");
   int undone=0;while(!ReferenceEquals(doc,start)&&doc!=start&&undone<20){UndoDraft();undone++;}Must(undone==10,"each menu choice is one undo step, saw "+undone);same("undo");
   // Show the menu itself as an operator sees it.
-  var shown=new ContextMenu{Resources=Resources,Placement=PlacementMode.Center,PlacementTarget=this,StaysOpen=true,Opacity=1};FillCueMenu(shown,slide(),3);SaveMenu("slide-menu.png",shown,"Transition");
+  var shown=new ContextMenu{Resources=Resources,Placement=PlacementMode.Center,PlacementTarget=this,StaysOpen=true,Opacity=1};FillCueMenu(shown,slide(),3);
+#if !MAC
+  shown.Placement=PlacementMode.Bottom;shown.PlacementTarget=(CueCard)cueCards[3];
+  await CaptureSlideMenu(shown,settle);
+#else
+  SaveMenu("slide-menu.png",shown,"Transition");
+#endif
   QuickEdit(slide());var quick=quickEditWindow!;quick.UpdateLayout();Within<TextBox>(quick).Single().Text="All the patient fields are waking\nTo a story often told";SaveWindow("quick-edit.png",quick);Press(quick,"Save (Ctrl+Enter)");Must(quickEditWindow==null&&now().Visual.Elements[0].Value.Contains("patient"),"quick edit saved");same("quick edit");UndoDraft();
   QuickEdit(slide());quick=quickEditWindow!;quick.UpdateLayout();Press(quick,"Save and edit the next slide (Ctrl+Down)");Must(quickEditWindow!=null&&quickEditWindow!=quick,"quick edit moves on");quickEditWindow!.UpdateLayout();Must(Within<TextBox>(quickEditWindow).Single().Text.StartsWith("Lift your voice"),"next slide words");quickEditWindow.Close();
   MotionPanel(slide());var motion=motionWindow!;motion.UpdateLayout();var lists=Within<ListBox>(motion).ToArray();lists[0].SelectedItem="Soft wipe";lists[1].SelectedItem="Letters rise";await Task.Delay(420);motion.UpdateLayout();SaveWindow("motion.png",motion);same("motion preview");Must(doc==start,"preview changes nothing");Press(motion,"Apply to this group");Must(now().Transition==TransitionKind.SoftWipe&&now().Visual.Elements[0].Animation=="Letters rise"&&SongOf(slide()).Cues[^1].Transition==TransitionKind.Cut,"motion applied to the group");same("motion apply");motion.Close();UndoDraft();

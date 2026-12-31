@@ -9,6 +9,7 @@ public partial class MainWindow{
  sealed record DashboardTile(Surface Surface,DisplayProfile? Profile,TextBlock Status,string Title);
  const int DashboardPageSize=6;
  Window? outputDashboard;
+ TextBlock? dashboardSignal;
  readonly List<DashboardTile> dashboardTiles=[];
  UniformGrid? dashboardGrid;
  StackPanel? dashboardPaging;
@@ -18,7 +19,7 @@ public partial class MainWindow{
  int dashboardPage;
  void ShowOutputDashboard(){
   if(outputDashboard!=null){outputDashboard.Activate();return;}
-  var panel=new DockPanel{Margin=new Thickness(8),Background=Base};
+  var panel=new DockPanel{Margin=new Thickness(13,6,13,14),Background=Base};
   var header=new DockPanel{Margin=new Thickness(6,2,6,8)};DockPanel.SetDock(header,Dock.Top);panel.Children.Add(header);
   dashboardPaging=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
   DockPanel.SetDock(dashboardPaging,Dock.Right);header.Children.Add(dashboardPaging);
@@ -27,7 +28,9 @@ public partial class MainWindow{
   dashboardForward=Mini("Next screens",()=>changePage(1),T("Next screens"));
   dashboardPageLabel=Small("",13,TextMain);dashboardPageLabel.Margin=new Thickness(8,0,12,4);
   dashboardPaging.Children.Add(dashboardBack);dashboardPaging.Children.Add(dashboardPageLabel);dashboardPaging.Children.Add(dashboardForward);
-  var intro=Note("Check the signal at each display.");intro.Margin=new Thickness(0,5,8,1);
+  dashboardSignal=Ui.Words("",18,TextMain,true);dashboardSignal.Margin=new Thickness(0,0,20,0);
+  DockPanel.SetDock(dashboardSignal,Dock.Left);header.Children.Add(dashboardSignal);
+  var intro=Note("Check the signal at each display.");intro.Margin=new Thickness(0,6,8,3);
   intro.ToolTip=T("Open outputs keep their settings until closed.");header.Children.Add(intro);
   dashboardGrid=new UniformGrid{Columns=2};panel.Children.Add(dashboardGrid);dashboardPage=0;
   var w=new Window{Title="PaxCue · "+T("Output dashboard"),Owner=this,Width=Math.Min(1300,SystemParameters.WorkArea.Width),
@@ -36,7 +39,7 @@ public partial class MainWindow{
   if(verify){w.Opacity=0;w.ShowInTaskbar=false;}
   w.Closed+=(_,_)=>{
    ClearDashboardTiles();dashboardGrid=null;displayedProfiles=null;dashboardPaging=null;dashboardPageLabel=null;
-   dashboardBack=dashboardForward=null;outputDashboard=null;
+   dashboardSignal=null;dashboardBack=dashboardForward=null;outputDashboard=null;
   };
   DrawDashboard(engine.State);w.Show();
  }
@@ -53,9 +56,11 @@ public partial class MainWindow{
   dashboardPageLabel!.Text=$"{dashboardPage+1} / {pages}";
   dashboardBack!.IsEnabled=dashboardPage>0;dashboardForward!.IsEnabled=dashboardPage+1<pages;
   void tile(string name,bool stage,DisplayProfile? profile=null){
-   var box=new DockPanel{Margin=new Thickness(5),Background=Brushes.Black};dashboardGrid.Children.Add(box);
-   var header=new DockPanel{Background=Rail,LastChildFill=true};DockPanel.SetDock(header,Dock.Top);box.Children.Add(header);
-   var status=Small("",12);status.Margin=new Thickness(6,5,10,5);status.FontWeight=FontWeights.SemiBold;DockPanel.SetDock(status,Dock.Right);header.Children.Add(status);
+   var box=new DockPanel{Background=Brushes.Black};
+   var shell=new Border{Margin=new Thickness(6),BorderBrush=Ui.Line,BorderThickness=new Thickness(1),Child=box};
+   dashboardGrid.Children.Add(shell);
+   var header=new DockPanel{Background=Ui.Panel,LastChildFill=true,MinHeight=38};DockPanel.SetDock(header,Dock.Top);box.Children.Add(header);
+   var status=Small("",13);status.Margin=new Thickness(6,5,12,5);status.FontWeight=FontWeights.SemiBold;DockPanel.SetDock(status,Dock.Right);header.Children.Add(status);
    string kind=profile==null||profile.OutputStyle=="Program"&&monitorNames.ContainsKey(profile.Id)
     ?"":T(stage?"Stage":profile.OutputStyle=="Program"?"Audience":profile.OutputStyle);
    string description=kind==""?name:name+", "+kind;
@@ -63,9 +68,9 @@ public partial class MainWindow{
     var type=Small(kind,12);type.Margin=new Thickness(6,6,12,6);
     DockPanel.SetDock(type,Dock.Right);header.Children.Add(type);
    }
-   var label=Ui.Words("",13,TextMain,true);label.Text=name;label.Margin=new Thickness(10,6,6,6);
+   var label=Ui.Words("",15,TextMain,true);label.Text=name;label.Margin=new Thickness(12,6,6,6);
    label.ToolTip=description;header.Children.Add(label);
-   var surf=new Surface(stage);System.Windows.Automation.AutomationProperties.SetName(surf,description);box.Children.Add(surf);
+   var surf=new Surface(stage);DesignPreview.Quality(surf);System.Windows.Automation.AutomationProperties.SetName(surf,description);box.Children.Add(surf);
    dashboardTiles.Add(new(surf,profile,status,description));
   }
   tile(T("Audience program"),false);tile(T("Stage confidence"),true);
@@ -73,6 +78,10 @@ public partial class MainWindow{
  }
  void DrawDashboard(Snapshot snapshot){
   if(dashboardGrid==null)return;
+  if(dashboardSignal!=null){
+   var signal=DeskSignal();
+   if(dashboardSignal.Text!=signal.Label){dashboardSignal.Text=signal.Label;dashboardSignal.Foreground=signal.Ink;dashboardSignal.ToolTip=signal.Detail;}
+  }
   if(!ReferenceEquals(displayedProfiles,previewScreens))SetDashboardPage();
   foreach(var tile in dashboardTiles){
    var status=MonitorPicture(tile.Surface,snapshot,tile.Profile);

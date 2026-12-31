@@ -1,4 +1,4 @@
-PaxCue 0.2.2  /  Windows x64 preview
+PaxCue 0.2.2 review 5  /  Windows x64  /  Local review, not for release
 
 Evaluate with fictional data and real outputs disabled. Keep your previous
 version and back up shows separately. This build is unsigned. Windows
@@ -6,27 +6,143 @@ SmartScreen may warn or block it. Never disable security settings, bypass
 a warning or use administrator rights. Stop if the source is uncertain,
 the hash differs or your organization blocks the package.
 
-1. Use Windows 11 x64 and the current Microsoft .NET 10 Desktop Runtime
-   (x64) in its standard location. Windows PowerShell 5.1 must be available.
+1. Use Windows 11 x64 and the official Microsoft .NET 10 Desktop Runtime
+   for Windows x64. Choose stable 10.0.16 or a later supported 10.0 patch.
+   Install the complete Desktop Runtime in its standard location. The
+   operator and worker both need the matching Core and Desktop files.
+   A preview or Core alone is insufficient. Windows PowerShell 5.1 must
+   be available. PaxCue does not download or install software.
    https://dotnet.microsoft.com/download/dotnet/10.0
    Keep PaxCue.Worker.dll and its configuration in Release. Windows
-   Media Foundation is required for camera and video functions.
+   Media Foundation is required for recording, camera and video functions.
 2. Run Get-FileHash -Algorithm SHA256 on the downloaded ZIP in PowerShell.
    Compare with the trusted release checksum. Extract the entire ZIP into
    a new writable local folder. Keep its contents together.
 3. Double-click Launch PaxCue.cmd. The launcher checks the runtime and
    starts the managed desktop using your installed dotnet.exe. Task Manager
    can show dotnet. The application assembly is PaxCue.dll.
-   Choose Get started or Skip setup. Return from Help > PaxCue setup.
+   If the launcher reports a missing runtime, check the version and x64
+   architecture with your administrator. Use the Microsoft link above to
+   install or repair the full Desktop Runtime. Reopen the same launcher.
+   Choose your theme and language first, or select Skip setup. Browse
+   picks a default folder for opening and saving shows. Your preferences
+   and recovery files stay beside the app. If you finish first setup
+   with a different theme or language, PaxCue reopens once automatically.
+   Reopen setup from Help > Setup.
    For a ProPresenter export, select Import from ProPresenter or use
    File > Import > From ProPresenter. Read the review before adding
    content. Test on a copy and verify all media and actions.
+   For an earlier PaxCue folder, select Bring earlier settings. That folder
+   is only read. Keep it if any show is saved inside it.
 4. Select Sunday rehearsal. Leave Audience and Stage switches off. Take
    one slide and use Next. F8 blacks the audience and F8 again restores.
    F9 clears the slide. F10 stops automation. Verify the on-screen status.
+   Right-click a slide, or focus it and press the Menu key or Shift+F10.
+   Both themes use the same commands. Look under Appearance for themes
+   and backgrounds, and Motion for transitions. Right opens a submenu.
+   Left returns to its parent. Escape closes the current menu level.
 5. Click Arrange. Add a group, move the visit and remove it using X.
-   File > Save workspace as creates a separate .presenter.json show.
+   Choose File > Save as to create a separate .presenter.json show.
    Reopen the copy and check the order before any deliberate take.
+
+Optional streaming
+Keep streaming off during this review. Local recording uses Windows.
+Streaming requires your own FFmpeg. Use RTMPS for an encrypted connection.
+RTMP is unencrypted. Neither protocol starts when a show opens.
+1. Open File > Settings > Capture settings > Set up streaming.
+   You can also select Capture > Start streaming to open the same guide.
+2. Choose Browse for a trusted local ffmpeg.exe, or Find automatically
+   to check for an existing installation. For a new copy, choose Open
+   ffmpeg.org and follow the Windows steps in the guide. Extract the ZIP
+   in Downloads and choose Find automatically, or use Browse to select
+   bin\ffmpeg.exe. If you have several copies, select one you trust.
+3. Choose Check encoder. This runs the selected program offline and checks
+   for libx264, AAC and output protocols. Check that RTMP or RTMPS
+   appears, then choose Use encoder or Continue. A different
+   Windows account or a changed executable requires a fresh check.
+4. Cancel before entering a destination for this review. When authorized
+   to stream, check the selected output and the confirmation prompt.
+   Stage can include private notes. The destination is visible to the
+   local encoder process. Do not share keys or process diagnostics.
+   Only RTMP and RTMPS can be armed with Keep ready for slides.
+5. One stream can go to two RTMP or RTMPS destinations. Choose Add
+   destination, name both and check both in the confirmation. Each uses its
+   own encoder and upload. Capture > Stream destinations shows them one by
+   one and can stop or start one alone. If one is lost, the other and the
+   recording go on. Nothing starts again by itself. Keys are never saved.
+
+Recording
+Choose Capture > Start recording and save an MP4. It has no length limit.
+After 4 hours, or before 4 GB on a drive that takes no larger file, it goes
+on in a new file without a gap: Easter.mp4, then Easter (2).mp4. Use
+Capture > Continue in a new file to begin the next file yourself.
+On a drive that is almost full the recording ends by itself while the file
+can still be closed. The Capture button says so beforehand and afterwards.
+Choose the sound in the list of formats. The first one is silent. For
+speech, first open Media > Local audio input, preview the input and keep it
+enabled for capture. If sound was chosen and none arrives, the Capture
+button says so. Performance and health, under Status on the toolbar, and
+Capture > Stream destinations show how loud it is.
+A silent AVI stops at 1.8 GB. Play a recording back before relying on it.
+
+Live video
+Choose Media > Local video input for a camera or a capture card, or Network
+video input for RTMP, RTSP and HLS. RTSP needs FFmpeg 5 or newer. Choose the
+Picture size, start the preview, wait for the picture and choose Take input
+live. Standard is enough for a small picture. HD and Full HD need more of the
+computer, so try them with your recording and stream before a service. The
+window names the size and the rate that really arrive. Slides stay above the
+live video. A picture or film in Media, or a slide with its own background,
+covers it. Live video has no sound. Closing the window does not end it. Clear
+it with Input on the main screen. In Pax that is the camera button in the
+Clear row. If a camera does not open, close other programs that use it.
+
+Sound and picture together
+A camera picture takes longer than the sound of a mixing desk. Try it before a
+service. Take the camera live in Media > Local video input. In Media > Local
+audio input, start the mixing desk and select Keep enabled for capture. Record
+somebody who claps, as MP4 with the local audio input, and play it back. If
+the clap is heard before it is seen, raise Sound delay in Local audio input
+and record again. Every change makes a short break in the sound.
+With a delay, wait a moment before you mute the input. The last words before
+a mute are left out too.
+This copy of PaxCue remembers the delay. The folder of a new version begins
+with 0 ms, unless you select Bring earlier settings there.
+
+Experimental SRT
+SRT is off by default for streaming and network video. Select Use SRT
+(Experimental) and confirm the warning for each manual start or preview.
+Starting an SRT stream revokes any permission to start a stream from a
+slide or macro. No destination or SRT permission is saved.
+An interrupted receiver may freeze on the last frame, even after a local
+blackout. Check picture and sound at the receiver. Never rely on a local
+stop or blackout to conceal sensitive content at the destination.
+
+Choosing a theme
+Press Ctrl+, or choose File > Settings. Classic also has More > Settings.
+Pax has Settings on the toolbar. Under Operator theme, choose Classic
+or Pax with the mouse or arrow keys. Select Apply.
+Reset theme selects Classic. Cancel leaves the saved preference alone.
+
+Theme and language changes in Settings apply on the next launch.
+Finish the service and save before closing. A new folder or an older
+profile with no saved theme starts in Classic. The choice stays with
+this copy of PaxCue. Audience and stage pictures stay the same.
+
+Checking a chart
+Check import warnings. Use [brackets] for stage directions. New uncertain
+phrases in parentheses stay on stage. In Chart, select the part, choose
+Review lyrics, check only sung responses and press Use selected words.
+Save part and check the audience preview before taking a slide. Older
+songs and explicit lyrics retain their existing words. Check them too.
+For a chart monitor, open Chart options and choose Show charts on the
+stage screen. A words-only stage layout leaves chords and marks hidden.
+
+Optional controller
+Automation > Companion and controllers starts off. Use 127.0.0.1 on this
+computer only. Any local program can read notes, see stage messages and
+take slides without a password while enabled. The choice survives restart.
+Turn it off after use. Do not forward the port.
 
 Local data and rollback
 Preferences, imported content, recovery files and other state can appear
@@ -35,8 +151,12 @@ storage private. Do not share a used installation, logs, real songs, stage
 notes, credentials or recordings. Remote and capture features may transmit
 content or act on devices when configured. Keep them off during evaluation.
 
+If PaxCue stopped unexpectedly, choose Restore service at the next start.
+Nothing goes live until you take a slide.
+
 To roll back, close PaxCue and open the previous launcher with a backup of
-the original show. Never merge installation folders. Back up needed local
-data before retiring a test folder. No installer or automatic migration is
-required. A checksum verifies file integrity and cannot prove publisher
-identity. See NOTICES and RELEASE NOTES before use.
+the original show. Bring earlier settings copies preferences only. Never
+merge installation folders. Back up needed local data before retiring a
+test folder. No installer or automatic migration is required. A checksum
+verifies file integrity and cannot prove publisher identity.
+See NOTICES and RELEASE NOTES before use.

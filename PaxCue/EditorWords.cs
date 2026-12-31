@@ -19,7 +19,22 @@ public sealed partial class VisualEditor{
   words=new RichTextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0),FocusVisualStyle=null,CaretBrush=ink,SelectionBrush=Ui.Blue,SelectionOpacity=.45,IsInactiveSelectionHighlightEnabled=true,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,UndoLimit=200,FlowDirection=Surface.RightToLeft(e.Value,e.Reading)?FlowDirection.RightToLeft:FlowDirection.LeftToRight,
    VerticalAlignment=(e.Decoration?.Vertical??"Center") switch{"Top"=>VerticalAlignment.Top,"Bottom"=>VerticalAlignment.Bottom,_=>VerticalAlignment.Center}};
   System.Windows.Automation.AutomationProperties.SetName(words,"Words on the slide");TextOptions.SetTextFormattingMode(words,TextFormattingMode.Ideal);words.Document=Write(e,ink,wordsScale);
-  words.TextChanged+=(_,_)=>{wordsTouched=true;var now=Read(e,words!,wordsScale).Text;inspecting=true;value.Text=now;inspecting=false;};words.SelectionChanged+=(_,_)=>SyncBar();
+  words.TextChanged+=(_,_)=>{
+   if(words==null||wordsId!=e.Id)return;
+   wordsTouched=true;
+   var (text,styles)=Read(e,words,wordsScale);
+   inspecting=true;
+   try{value.Text=text;}finally{inspecting=false;}
+   QueueDraft(()=>{
+    if(words==null||wordsId!=e.Id||text.Length>20000)return author.Current;
+    var next=e.Value.Replace("\r\n","\n")==text&&(e.TextStyles??[]).SequenceEqual(styles)?e:
+     e with{Value=text,TextStyles=styles.Length==0?null:styles,Chords=text==e.Value?e.Chords:ChordSong.Remap(e.Value,text,e.Chords)};
+    var scene=author.Current with{Elements=author.Current.Elements.Select(x=>x.Id==e.Id?next:x).ToArray()};
+    Workspace.ValidateScene(scene);
+    return scene;
+   });
+  };
+  words.SelectionChanged+=(_,_)=>SyncBar();
   // Pasted text takes the look of the words around it.
   DataObject.AddPastingHandler(words,(_,a)=>{if(a.DataObject.GetData(DataFormats.UnicodeText) is string t){a.DataObject=new DataObject(DataFormats.UnicodeText,t);a.FormatToApply=DataFormats.UnicodeText;}else a.CancelCommand();});
   words.PreviewKeyDown+=(_,k)=>{if(k.Key==Key.Escape||k.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.Control){Guarded(CommitWords);canvasHost.Focus();k.Handled=true;}};

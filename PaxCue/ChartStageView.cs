@@ -9,28 +9,28 @@ namespace PresenterStudio;
 /// <summary>Big chords on this screen, for whoever plays from it. It only reads the set, so turning its pages never moves the service.</summary>
 sealed class ChartStageView:Window{
  sealed record Leaf(int Part,ChartLine[] Lines,double Size);
- readonly Func<Snapshot> state;readonly (Presentation Song,Guid[] Order,Guid? Entry)[] set;readonly ChartText board=new();readonly WrapPanel tabs=new();readonly TextBlock title=new(){FontSize=25,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center},facts=new(){FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=ChartInk.Stage.Chord,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,18,0)},next=new(){FontSize=20,Foreground=Ui.Soft,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center},count=new(){FontSize=16,Foreground=Ui.Soft,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0)};
+ readonly Func<Snapshot> state;readonly (Presentation Song,Guid[] Order,Guid? Entry)[] set;readonly ChartText board=new();readonly WrapPanel tabs=new();readonly TextBlock title=new(){FontSize=25,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center},facts=new(){FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=Ui.Sky,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,18,0)},next=new(){FontSize=20,Foreground=Ui.Soft,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center},count=new(){FontSize=16,Foreground=Ui.Soft,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0)};
  readonly Border room=new(){Background=Brushes.Transparent,Padding=new Thickness(36,16,36,10),Cursor=Cursors.Hand};readonly CheckBox follow=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,8,0)};readonly DispatcherTimer watch=new(){Interval=TimeSpan.FromMilliseconds(100)};readonly ComboBox read=new(){Width=130,Margin=new Thickness(8,0,4,0)};
  readonly Button previousSong,nextSong;
- readonly List<(Button Button,SolidColorBrush Tone)> parts=[];
+ readonly List<Button> parts=[];
  int tabsFor=-1,highlighted=-1;
  Leaf[] leaves=[];int song,leaf;double zoom=1;long seen=-1;string how;readonly string[] ways=["Chords","Capo","Numbers"];
  internal int SongAt=>song;internal int PartAt=>leaves.Length==0?0:leaves[leaf].Part;internal int LeafAt=>leaf;internal int Leaves=>leaves.Length;internal ChartText Board=>board;internal CheckBox Follow=>follow;internal string Facts=>facts.Text;
  internal ChartStageView(Func<Snapshot> state,(Presentation,Guid[],Guid?)[] set,int first,int part,string reading){
-  this.state=state;this.set=set;song=Math.Clamp(first,0,set.Length-1);how=reading;Title=Ui.T("Stage view");Background=Ui.C("#0B0C0F");Foreground=Ui.Text;Width=Math.Min(1180,SystemParameters.WorkArea.Width);Height=Math.Min(760,SystemParameters.WorkArea.Height);MinWidth=560;MinHeight=380;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-  WindowFrame.Dress(this);var root=new DockPanel();Content=root;var head=new DockPanel{Background=Ui.Panel,LastChildFill=true};DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,10,8)};DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);
+  this.state=state;this.set=set;song=Math.Clamp(first,0,set.Length-1);how=reading;Title=Ui.T("Stage");AutomationProperties.SetName(this,Ui.T("Stage view"));Background=Ui.Ground;Foreground=Ui.Text;Width=Math.Min(1180,SystemParameters.WorkArea.Width);Height=Math.Min(760,SystemParameters.WorkArea.Height);MinWidth=560;MinHeight=380;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+  WindowFrame.Dress(this);var root=new DockPanel();Content=root;var head=new DockPanel{Background=Ui.House,LastChildFill=true};DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,10,8)};DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);
   Button tool(string glyph,string tip,Action run){var b=Ui.Named(new Button{Content=Ui.Glyph(glyph,16),Width=40,Height=36,Margin=new Thickness(2,0,2,0),Background=Brushes.Transparent,BorderBrush=Brushes.Transparent},tip);b.Click+=(_,_)=>{run();Focus();};tools.Children.Add(b);return b;}
   previousSong=tool("\uE892","Previous song (Ctrl+Left)",()=>Jump(song-1));nextSong=tool("\uE893","Next song (Ctrl+Right)",()=>Jump(song+1));AutomationProperties.SetName(read,"Read as");read.ItemsSource=new[]{Ui.T("Chords"),Ui.T("Capo chords"),Ui.T("Numbers")};read.SelectedIndex=Math.Max(0,Array.IndexOf(ways,how));read.SelectionChanged+=(_,_)=>{if(read.SelectedIndex<0)return;how=ways[read.SelectedIndex];Lay();};tools.Children.Add(read);
   tool("\uE71F","Smaller (Ctrl+Minus)",()=>Zoom(.9));tool("\uE8A3","Larger (Ctrl+Plus)",()=>Zoom(1/.9));follow.Content=Ui.T("Follow live");follow.Foreground=Ui.Text;follow.ToolTip=Ui.T("Turn pages with the slides going live (L)");follow.Click+=(_,_)=>{seen=-1;Look();Focus();};tools.Children.Add(follow);tool("\uE740","Full screen (F)",Full);
-  var details=new DockPanel{Margin=new Thickness(20,0,4,0)};DockPanel.SetDock(facts,Dock.Right);details.Children.Add(facts);details.Children.Add(title);head.Children.Add(details);
+  var details=new DockPanel{Margin=new Thickness(28,0,4,0)};DockPanel.SetDock(facts,Dock.Right);details.Children.Add(facts);details.Children.Add(title);head.Children.Add(details);
   facts.TextTrimming=TextTrimming.CharacterEllipsis;
   head.SizeChanged+=(_,_)=>{
    bool small=head.ActualWidth<930;
    DockPanel.SetDock(tools,small?Dock.Bottom:Dock.Right);tools.HorizontalAlignment=small?HorizontalAlignment.Left:HorizontalAlignment.Right;
-   tools.Margin=small?new Thickness(14,6,8,6):new Thickness(0,8,10,8);details.Margin=small?new Thickness(20,8,4,0):new Thickness(20,0,4,0);
+   tools.Margin=small?new Thickness(14,6,8,6):new Thickness(0,8,10,8);details.Margin=small?new Thickness(20,8,4,0):new Thickness(28,0,4,0);
    title.FontSize=small?20:24;facts.FontSize=small?16:18;facts.MaxWidth=Math.Max(168,head.ActualWidth*.28);
   };
-  var orderBox=new ScrollViewer{Content=tabs,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=86,Focusable=false,Margin=new Thickness(20,10,16,0)};
+  var orderBox=new ScrollViewer{Content=tabs,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=86,Focusable=false,Margin=new Thickness(28,14,20,0)};
   AutomationProperties.SetName(orderBox,Ui.T("Chart order"));DockPanel.SetDock(orderBox,Dock.Top);root.Children.Add(orderBox);
   var foot=new DockPanel{Margin=new Thickness(36,8,24,14)};DockPanel.SetDock(foot,Dock.Bottom);root.Children.Add(foot);DockPanel.SetDock(count,Dock.Right);foot.Children.Add(count);foot.Children.Add(next);
   board.Ink=ChartInk.Stage;board.HorizontalAlignment=HorizontalAlignment.Left;board.VerticalAlignment=VerticalAlignment.Center;room.Child=board;AutomationProperties.SetName(room,"Chart page. Tap the left third to go back, anywhere else to go on.");root.Children.Add(room);
@@ -62,22 +62,23 @@ sealed class ChartStageView:Window{
    facts.ToolTip=facts.Text;previousSong.IsEnabled=song>0;nextSong.IsEnabled=song+1<set.Length;
    previousSong.Visibility=nextSong.Visibility=set.Length>1?Visibility.Visible:Visibility.Collapsed;
    for(int i=0;i<order.Length;i++){
-    int to=i;var g=names[order[i]];var tone=Ui.C(ColorPicker.Parse(g.Color) is Color c?$"#{c.R:X2}{c.G:X2}{c.B:X2}":"#5B8DEF");
+    int to=i;var g=names[order[i]];var color=ColorPicker.Parse(g.Color)??Ui.Sky.Color;
+    var tone=new SolidColorBrush(color);tone.Freeze();
     var label=new TextBlock{Text=g.Name,FontSize=15,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis};
-    var b=new Button{Content=label,Background=Ui.Panel,BorderBrush=tone,BorderThickness=new Thickness(0,0,0,2),Padding=new Thickness(13,5,13,5),Margin=new Thickness(0,0,6,6),ToolTip=g.Name,Foreground=Ui.Soft};
+    var b=new Button{Content=label,Background=tone,BorderBrush=Brushes.Transparent,BorderThickness=new Thickness(2),Padding=new Thickness(13,5,13,5),Margin=new Thickness(0,0,6,6),MaxWidth=230,ToolTip=g.Name,Foreground=MainWindow.CueInk(tone)};
     AutomationProperties.SetName(b,$"{g.Name}, part {i+1}");
     b.Click+=(_,_)=>{follow.IsChecked=false;leaf=Math.Max(0,Array.FindIndex(leaves,x=>x.Part==to));Show_();Focus();};
-    tabs.Children.Add(b);parts.Add((b,tone));
+    tabs.Children.Add(b);parts.Add(b);
    }
   }
   if(leaves.Length==0){board.Lines=[];next.Text="";count.Text="";return;}
   var now=leaves[leaf];board.Size=now.Size;board.Lines=now.Lines;
   if(highlighted!=now.Part){
    if(highlighted>=0&&highlighted<parts.Count){
-    var last=parts[highlighted].Button;last.Background=Ui.Panel;last.Foreground=Ui.Soft;AutomationProperties.SetItemStatus(last,"");
+    var last=parts[highlighted];last.BorderBrush=Brushes.Transparent;AutomationProperties.SetItemStatus(last,"");
    }
-   highlighted=now.Part;var (active,color)=parts[now.Part];
-   active.Background=color;active.Foreground=ChartPaint.Dark(color)?Brushes.White:Brushes.Black;
+   highlighted=now.Part;var active=parts[now.Part];
+   active.BorderBrush=Ui.Text;
    AutomationProperties.SetItemStatus(active,Ui.T("Selected"));
    Dispatcher.BeginInvoke(()=>{if(active.IsVisible)active.BringIntoView();});
   }

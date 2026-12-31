@@ -50,7 +50,7 @@ public partial class MainWindow{
    if(!stopped||!File.ReadAllBytes(instant).SequenceEqual(sentinel))throw new IOException("An immediate MP4 stop replaced a previous recording");
   }
   var orientation=new Surface();orientation.Preview(new Scene("Orientation",[new(Guid.NewGuid(),ShapeType.Rectangle,"",0,0,1920,540,"#FFFFFF")],"#000000"));
-  var frame=CaptureFrame(orientation,320,180);using(var writer=new Mp4Writer(mp4,encoder,320,180,12)){for(int i=0;i<24;i++){writer.AddFrame(frame);await Task.Delay(84);}writer.Finish();}
+  var frame=CaptureFrame(orientation,320,180);using(var writer=new Mp4Writer(mp4,encoder,320,180,12)){await writer.Ready;for(int i=0;i<24;i++){writer.AddFrame(frame);await Task.Delay(84);}writer.Finish();}
   var m=File.ReadAllBytes(mp4);if(m.Length<300||System.Text.Encoding.ASCII.GetString(m,4,4)!="ftyp")throw new InvalidDataException("MP4 header invalid");
   if(OperatingSystem.IsWindows()){
    // A nested service and an otherwise legal long filename used to fail only
@@ -60,6 +60,7 @@ public partial class MainWindow{
    Directory.CreateDirectory(deep);
    var name=Path.Combine(deep,new string('A',216)+".mp4");
    using(var writer=new Mp4Writer(name,encoder,320,180,12,requireNewFile:true)){
+    await writer.Ready;
     for(int i=0;i<4;i++)writer.AddFrame(frame);
     await Task.Run(writer.Finish);
    }
@@ -80,7 +81,7 @@ public partial class MainWindow{
   if(!media.VideoReady(vid.Id))throw new InvalidDataException("Video source did not open for capture");
   if(engine.State.AudienceBlack)engine.Blackout();
   var moving=Path.Combine(VerificationFiles.Folder,"recording-video-test.mp4");var liveSurface=new Surface(){Bus=media};liveSurface.Draw(engine.State);
-  using(var writer=new Mp4Writer(moving,encoder,320,180,12)){for(int i=0;i<15;i++){await Task.Delay(85);liveSurface.Draw(engine.State);writer.AddFrame(CaptureFrame(liveSurface,320,180));}writer.Finish();}
+  using(var writer=new Mp4Writer(moving,encoder,320,180,12)){await writer.Ready;for(int i=0;i<15;i++){await Task.Delay(85);liveSurface.Draw(engine.State);writer.AddFrame(CaptureFrame(liveSurface,320,180));}writer.Finish();}
   liveSurface.StopRenderingTimers();engine.Execute(new CueAction(ActionKind.ClearPlanes,Plane.Media));media.SetVolume(.75,false);
   var videoPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(videoPsi,"MediaEncoder");videoPsi.ArgumentList.Add("--probe");videoPsi.ArgumentList.Add(moving);
   using(var probe=System.Diagnostics.Process.Start(videoPsi)??throw new IOException("Video probe start failed")){string output=await probe.StandardOutput.ReadToEndAsync();string failure=await probe.StandardError.ReadToEndAsync();await probe.WaitForExitAsync();var v=output.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();if(probe.ExitCode!=0||v.Length!=4||v[2]<35||v[3]<35)throw new InvalidDataException("Program video capture decoded black: "+output+" "+failure);}
@@ -88,11 +89,11 @@ public partial class MainWindow{
    await synthetic.StartAsync(true);for(int i=0;i<40&&synthetic.BufferedBytes<16000;i++)await Task.Delay(25);
    if(synthetic.BufferedBytes<16000||synthetic.Peak<1000)throw new InvalidDataException("Synthetic app PCM adapter did not produce test tone");
    var av=Path.Combine(VerificationFiles.Folder,"recording-audio-test.mp4");
-   using(var writer=new Mp4Writer(av,encoder,320,180,12,synthetic.Pull)){for(int i=0;i<24;i++){writer.AddFrame(frame);await Task.Delay(84);}writer.Finish();}
+   using(var writer=new Mp4Writer(av,encoder,320,180,12,synthetic.Pull)){await writer.Ready;for(int i=0;i<24;i++){writer.AddFrame(frame);await Task.Delay(84);}writer.Finish();}
    synthetic.Stop();var audioPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(audioPsi,"MediaEncoder");audioPsi.ArgumentList.Add("--probe-audio");audioPsi.ArgumentList.Add(av);
    using var probe=System.Diagnostics.Process.Start(audioPsi)??throw new IOException("AAC probe start failed");string output=await probe.StandardOutput.ReadToEndAsync();string failure=await probe.StandardError.ReadToEndAsync();await probe.WaitForExitAsync();var a=output.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();if(probe.ExitCode!=0||a.Length!=4||a[0]!=48000||a[1]!=2||a[2]<90000||a[2]>105000||a[3]<1000)throw new InvalidDataException("AAC actual decode failed: "+output+" "+failure);
   }
-  var hd=Path.Combine(VerificationFiles.Folder,"recording-hd-test.mp4");var hdf=CaptureFrame(orientation,1280,720);using(var writer=new Mp4Writer(hd,encoder,1280,720,24)){for(int i=0;i<12;i++){writer.SubmitCapturedFrame(hdf);await Task.Delay(45);}writer.Finish();}var hdPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(hdPsi,"MediaEncoder");hdPsi.ArgumentList.Add("--probe");hdPsi.ArgumentList.Add(hd);using(var hp=System.Diagnostics.Process.Start(hdPsi)??throw new IOException("HD probe start failed")){var o=await hp.StandardOutput.ReadToEndAsync();await hp.WaitForExitAsync();if(hp.ExitCode!=0||!o.StartsWith("1280 720"))throw new InvalidDataException("HD capture failed: "+o);}
+  var hd=Path.Combine(VerificationFiles.Folder,"recording-hd-test.mp4");var hdf=CaptureFrame(orientation,1280,720);using(var writer=new Mp4Writer(hd,encoder,1280,720,24)){await writer.Ready;for(int i=0;i<12;i++){writer.SubmitCapturedFrame(hdf);await Task.Delay(45);}writer.Finish();}var hdPsi=new System.Diagnostics.ProcessStartInfo{FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};Studio.Core.AppPlaces.Prepare(hdPsi,"MediaEncoder");hdPsi.ArgumentList.Add("--probe");hdPsi.ArgumentList.Add(hd);using(var hp=System.Diagnostics.Process.Start(hdPsi)??throw new IOException("HD probe start failed")){var o=await hp.StandardOutput.ReadToEndAsync();await hp.WaitForExitAsync();if(hp.ExitCode!=0||!o.StartsWith("1280 720"))throw new InvalidDataException("HD capture failed: "+o);}
   return "actual RGB AVI and H.264 MP4 encoded and decoded, zero-frame stop preserved prior file, deep-folder and long filename recording, orientation and program video verified; synthetic PCM-to-AAC stereo in MP4 decoded with correct sample count and nonzero amplitude; real process audio capture not activated; 720p H.264 encoding/decoding verified";
  }
 }

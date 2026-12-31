@@ -24,13 +24,36 @@ public partial class MainWindow{
  }
  bool PreviewOperatorKey(KeyEventArgs e){
   var key=e.Key==Key.System?e.SystemKey:e.Key;
+#if !MAC
+  // An open slide menu owns navigation. Never fall through to a live cue or
+  // a clicker binding just because Windows retained focus on the owner.
+  if(openSlideMenu is {IsOpen:true} menu){
+   if(Keyboard.Modifiers==ModifierKeys.None&&key is Key.F8 or Key.F9 or Key.F10)
+    return DispatchOperatorKey(key,Keyboard.Modifiers,e.IsRepeat,OperatorInputFocus.Editing);
+   if(!menu.IsKeyboardFocusWithin){
+    if(Keyboard.Modifiers==ModifierKeys.None||key==Key.Tab&&Keyboard.Modifiers==ModifierKeys.Shift)
+     RouteOwnerMenuKey(menu,key,e.IsRepeat);
+    return true;
+   }
+   return false;
+  }
+  if(e.OriginalSource is CueCard target&&key==Key.F10&&Keyboard.Modifiers==ModifierKeys.Shift){
+   if(!e.IsRepeat)Attempt(()=>ShowSlideCommands(target));
+   return true;
+  }
+#endif
   if((orderBar?.IsKeyboardFocusWithin==true||arrangeButton?.IsKeyboardFocusWithin==true)&&
      (key is Key.Space or Key.Enter or Key.Delete or Key.Left or Key.Right or Key.Home or Key.End or Key.Escape or Key.Up or Key.Down))return false;
 #if !MAC
   // A card reached by Tab owns its activation keys. Never let an unavailable
   // card fall through to a clicker mapping for a different slide or blackout.
   if(e.OriginalSource is AccessibleCueCard card&&key is Key.Enter or Key.Space){
-   if(activeEditorMode==null)card.ActivateFromKeyboard(Keyboard.Modifiers,e.IsRepeat);
+   // The Bible is the one editor with takeable slides. A stale search result
+   // or a Show card behind another mode must never be activated here.
+   bool verse = bibleMode is { Ready: true } bible && card is CueCard item &&
+    item.IsVisible && item.Index >= 0 && item.Index < bible.Run.Length &&
+    ReferenceEquals(bible.Run[item.Index],item.Cue) && bible.Cards.Contains(item);
+   if(activeEditorMode==null||verse)card.ActivateFromKeyboard(Keyboard.Modifiers,e.IsRepeat);
    return true;
   }
 #endif
@@ -40,6 +63,7 @@ public partial class MainWindow{
   bool Run(Action action){if(!repeat)Attempt(action);return true;}
   // The safety keys never type anything, so they work everywhere, including while editing.
   if(mods==ModifierKeys.None){if(key==Key.F8)return Run(ManualBlack);if(key==Key.F9)return Run(ManualClear);if(key==Key.F10)return Run(StopAutomation);}
+  if(key==Key.OemComma&&mods==ModifierKeys.Control&&!sundayView)return Run(SessionSettings);
   if(activeEditorMode!=null||focus==OperatorInputFocus.Editing)return false;
 #if !MAC
   if(TryLocate(key,mods,focus,repeat))return true;
@@ -65,8 +89,8 @@ public partial class MainWindow{
    }
   }
   var gesture=Gesture(key,mods);var mapping=ShortcutRules.Find(doc,gesture);
-  // Not reserved, so an operator who already mapped Ctrl+L keeps that mapping.
-  if(mapping==null)return gesture=="Ctrl+L"&&!sundayView&&Run(()=>OpenLibraryManager());
+  // Not reserved, so an operator who already mapped Ctrl+L or Ctrl+E keeps that mapping.
+  if(mapping==null)return !sundayView&&(gesture=="Ctrl+L"&&Run(()=>OpenLibraryManager())||gesture=="Ctrl+E"&&Run(QuickEditLive));
   return Run(()=>RunShortcut(mapping));
  }
  void RunShortcut(Shortcut mapping){

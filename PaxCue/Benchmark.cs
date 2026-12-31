@@ -52,6 +52,19 @@ public partial class MainWindow{
  Func<Task<string>>? QuickMode(){
   var args=Environment.GetCommandLineArgs();
   if(args.Contains("--launch-create")||args.Contains("--launch-return"))return VerifyLauncherSession;
+#if !PAX_CLASSIC
+  if(args.Contains("--slide-desk"))return VerifySlideDesk;
+#endif
+#if !MAC
+  if(args.Contains("--theme-parity"))return VerifyThemeParity;
+  if(args.Contains("--menu-left"))return VerifyLeftMenu;
+  if(args.Contains("--menu-keys"))return VerifySlideMenuKeys;
+  if(args.Contains("--menu-commands"))return VerifySlideCommands;
+#endif
+  if(args.Contains("--appearance"))return VerifyAppearance;
+  if(args.Contains("--operator-settings"))return VerifyToolbarSettings;
+  if(args.Contains("--chart-privacy"))return VerifyChartPrivacy;
+  if(args.Contains("--design-desk"))return RunDesignRehearsal;
   if(args.Contains("--rundown"))return VerifyRundownWorkflow;
   if(args.Contains("--bench"))return RunBenchmark;
   if(args.Contains("--tests"))return ()=>Task.FromResult(Tests.Run());
@@ -59,16 +72,24 @@ public partial class MainWindow{
   if(args.Contains("--mixed-audio"))return VerifyAudioInput;
   if(args.Contains("--process-loopback"))return VerifyProcessLoopback;
   if(args.Contains("--recording"))return TestRecording;
-  if(args.Contains("--sustained"))return VerifySustainedCapture;
+#if !MAC
+  if(args.Contains("--long-recording"))return VerifyLongRecording;
+#endif
+  if(args.Contains("--sustained")||args.Contains("--sustained-live"))return VerifySustainedCapture;
   if(args.Contains("--workspace"))return async()=>string.Join(Environment.NewLine,VerifyWorkspaceSession(),await CheckRecovery(),VerifyPortableTransfer());
 #if !MAC
   if(args.Contains("--input-ui"))return VerifyInputSafety;
+  if(args.Contains("--live-video"))return VerifyLiveVideo;
   if(args.Contains("--keyboard"))return ()=>Task.FromResult(VerifyKeyboardSafety());
   if(args.Contains("--timing-ui"))return ()=>Task.FromResult(VerifyActiveAutomation());
   if(args.Contains("--migration"))return VerifyMigration;
   if(args.Contains("--welcome"))return VerifyWelcome;
+  if(args.Contains("--continuity"))return VerifyContinuity;
   if(args.Contains("--stage-ui"))return ()=>Task.FromResult(VerifyStagePanels());
   if(args.Contains("--capture-ui"))return ()=>Task.FromResult(VerifyCaptureInterface());
+  if(args.Contains("--stream-setup"))return VerifyStreamingEncoder;
+  if(args.Contains("--destinations"))return VerifyStreamDestinations;
+  if(args.Contains("--controller-service"))return VerifyControllerService;
   if(args.Contains("--timer-ui"))return VerifyTimerInterface;
   if(args.Contains("--draft-ui"))return VerifyDraftInterface;
   if(args.Contains("--ui"))return VerifyInterface;

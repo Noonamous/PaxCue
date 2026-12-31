@@ -10,7 +10,18 @@ namespace PresenterStudio;
 /// <summary>The colors, icons and small controls every screen is built from. Blue means chosen. Orange is kept for what is live.</summary>
 static class Ui{
  internal static SolidColorBrush C(string hex){var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;b.Freeze();return b;}
- internal static readonly SolidColorBrush Ground=C("#161A20"),Panel=C("#1D2229"),Lift=C("#272D37"),Control=C("#303742"),Edge=C("#404956"),Line=C("#303741"),Field=C("#14181E"),Text=C("#EEF2F7"),Soft=C("#B6C1D0"),Blue=C("#265FCC"),Sky=C("#87B7FF"),Live=C("#F4A453"),Desk=C("#10141A"),Bad=C("#FC9488"),Clear=C("#00000000"),House=C("#12161B"),Rim=C("#2F3640"),Glass=C("#191E25"),Deep=C("#0E1116"),Shade=C("#20262E");
+ internal static readonly SolidColorBrush
+  Ground=C("#070809"), Desk=Ground, Deep=Ground,
+  House=C("#101113"), Side=House, Field=House, Glass=House,
+  Panel=C("#17181B"), Control=C("#1E2023"), Shade=Control, Lift=C("#222428"),
+  Line=C("#292B30"), Rim=Line, Edge=C("#41454B"), Clear=C("#00000000"),
+  Ink=C("#101112"), Text=C("#F1F2F3"), Soft=C("#AAAEB5"),
+  Blue=C("#25394F"), Sky=C("#ACD0FF"), Live=C("#FFCA98"), Bad=C("#FFA6A1");
+ public static readonly DependencyProperty RadiusProperty=DependencyProperty.RegisterAttached(
+  "Radius",typeof(CornerRadius),typeof(Ui),new FrameworkPropertyMetadata(new CornerRadius(8)));
+ public static CornerRadius GetRadius(DependencyObject target)=>(CornerRadius)target.GetValue(RadiusProperty);
+ public static void SetRadius(DependencyObject target,CornerRadius radius)=>target.SetValue(RadiusProperty,radius);
+ internal static Button Round(Button b,double radius=20){SetRadius(b,new CornerRadius(radius));return b;}
  internal static readonly FontFamily Icons=new("Segoe Fluent Icons, Segoe MDL2 Assets"),Face=new("Segoe UI Variable Text, Segoe UI"),Display=new("Segoe UI Variable Display, Segoe UI");
  internal static string T(string text)=>MainWindow.T(text);
  internal static TextBlock Glyph(string code,double size=15,Brush? ink=null)=>new(){Text=code,FontFamily=Icons,FontSize=size,Foreground=ink??Text,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
@@ -28,20 +39,24 @@ static class Ui{
   ["Fit"]=("","M1.5,5 V1.5 H5 M11,1.5 H14.5 V5 M14.5,11 V14.5 H11 M5,14.5 H1.5 V11"),["Spacing"]=("","M2,3 H9 M2,8 H9 M2,13 H9 M13,3 V13 M11,5 L13,3 L15,5 M11,11 L13,13 L15,11")
  };
  internal static FrameworkElement Picture(string name)=>Art(Pictures[name].Solid,Pictures[name].Lines);
- // The two approved dove outlines share the original 100-unit artboard.
- internal static FrameworkElement Mark(){
-  var art=new Canvas{Width=100,Height=100};
-  art.Children.Add(new Path{Data=Geometry.Parse("M4 13 H22 C43 13 51 24 56 34 L39 51 C21 48 10 36 4 13 Z"),Fill=C("#FAF9F2")});
-  art.Children.Add(new Path{Data=Geometry.Parse("M7 89 L65 31 Q77 19 88 31 L98 41 C88 40 81 43 75 53 L66 69 C58 83 48 89 30 89 Z"),Fill=C("#FAF9F2")});
-  return Named(new Viewbox{Width=20,Height=20,Margin=new Thickness(5,0,8,0),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,Child=art},"PaxCue");
+ // The suite uses the same supplied dove on every title bar. Keep its source resolution at high DPI.
+ static readonly System.Windows.Media.Imaging.BitmapImage DoveArt=LoadDove();
+ static System.Windows.Media.Imaging.BitmapImage LoadDove(){
+  var bitmap=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/PaxCue;component/Brand/Dove.png"));
+  bitmap.Freeze();return bitmap;
+ }
+ internal static FrameworkElement Mark(double size=26){
+  var dove=new Image{Source=DoveArt,Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center,
+   HorizontalAlignment=HorizontalAlignment.Center,Stretch=Stretch.Uniform,IsHitTestVisible=false};
+  RenderOptions.SetBitmapScalingMode(dove,BitmapScalingMode.HighQuality);return Named(dove,"PaxCue");
  }
  internal static Border Rule(double tall=22)=>new(){Width=1,Height=tall,Background=Edge,Margin=new Thickness(7,0,7,0),VerticalAlignment=VerticalAlignment.Center};
  internal static TE Named<TE>(TE e,string name,string? tip=null) where TE:FrameworkElement{AutomationProperties.SetName(e,name);e.ToolTip=T(tip??name);return e;}
  internal static Popup Pop(FrameworkElement at,FrameworkElement content,ResourceDictionary look){
-  var shell=new Border{Background=Lift,BorderBrush=Edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(12),Margin=new Thickness(10,3,10,10),Child=content};
+  var shell=new Border{Background=Lift,BorderBrush=Edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),Padding=new Thickness(14),Margin=new Thickness(10,3,10,10),Child=content};
   TextElement_(shell);return new Popup{PlacementTarget=at,Placement=PlacementMode.Bottom,HorizontalOffset=-10,StaysOpen=false,AllowsTransparency=true,PopupAnimation=SystemParameters.ClientAreaAnimation?PopupAnimation.Fade:PopupAnimation.None,Resources=look,Child=shell};
  }
- static void TextElement_(Border b){System.Windows.Documents.TextElement.SetFontFamily(b,Face);System.Windows.Documents.TextElement.SetFontSize(b,12);System.Windows.Documents.TextElement.SetForeground(b,Text);}
+ static void TextElement_(Border b){System.Windows.Documents.TextElement.SetFontFamily(b,Face);System.Windows.Documents.TextElement.SetFontSize(b,13);System.Windows.Documents.TextElement.SetForeground(b,Text);}
 }
 /// <summary>Color by eye, by code, from a palette, or taken from the slide.</summary>
 sealed class ColorPicker{

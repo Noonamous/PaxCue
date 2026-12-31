@@ -8,6 +8,37 @@ using System.Windows.Controls;
 using Studio.Core;
 namespace PresenterStudio;
 public partial class MainWindow{
+ // Real slides of licensed songs through the desk, with a disk that does not answer and one that refuses. Decided by order, not by time.
+ async Task VerifySongList(){
+  var real=songLog;var before=doc;var patience=TimeSpan.FromSeconds(20);var brief=TimeSpan.FromMilliseconds(50);using var disk=new ManualResetEventSlim();
+  bool live(int i)=>engine.Take(i)&&ReferenceEquals(engine.State.Current,engine.Sequence[i]);
+  var home=Path.Combine(VerificationFiles.Folder,"song-list-"+Guid.NewGuid().ToString("N"));var file=Path.Combine(home,"Preferences","song-usage.json");Window? report=null;
+  try{
+   doc=doc with{Library=doc.Library.Select(p=>p with{Metadata=(p.Metadata??new()) with{Ccli="0000001"}}).ToArray()};songListInCheck=true;
+   // The report opens during the first read of a disk that does not answer.
+   int reads=0;songLog=new("",_=>{Interlocked.Increment(ref reads);disk.Wait(patience);return [new(new(2030,1,6),"Fictional song","0000002","Test")];},(_,_)=>{});
+   Must(live(2)&&!disk.IsSet&&songLog.Finish(TimeSpan.Zero)==SongListState.Busy,"a slide goes live while the song list waits for the disk");
+   report=SongReport(out var filled);report.Opacity=0;report.ShowActivated=false;report.Show();report.UpdateLayout();var save=Within<Button>(report).Single(b=>Equals(b.Content,T("Save report…")));
+   bool says(string words)=>Within<TextBlock>(report!).Any(t=>t.Text.Contains(words));
+   bool turn=false;await Dispatcher.InvokeAsync(()=>turn=true,DispatcherPriority.Background);
+   Must(turn&&!filled.IsCompleted&&!save.IsEnabled&&!says("recorded so far"),"the report opens and the desk goes on");
+   Must(await Until(()=>says(T("The disk has not answered. The song list is not available yet.")))&&!save.IsEnabled&&live(3)&&!filled.IsCompleted,"a report without its list says so, and slides still go live");
+   disk.Set();await filled.WaitAsync(patience);var view=await songLog.Look(patience);
+   Must(save.IsEnabled&&says("2 song(s)")&&!says("not saved")&&reads==1&&view is {State:SongListState.Saved,Saved.Length:2,Waiting.Length:0},"after one read each song is there once");
+   SaveWindow("song-report.png",report);report.Close();report=null;
+   songLog=new("",_=>throw new IOException("Synthetic locked song list"),(_,_)=>{});
+   Must(live(2)&&songLog.Finish(patience)==SongListState.Failed,"a slide goes live although the song list cannot be read");
+   // PaxCue is started again at once, while the old one still writes. The real lock, in a profile of its own.
+   disk.Reset();Must(!SingleDesk.Held&&SingleDesk.Enter(home)==SingleDesk.Start.First&&SingleDesk.Held,"a separate profile for this check");
+   songLog=new(file,null,(path,all)=>{disk.Wait(patience);SongUsage.Write(path,all);});Must(live(3),"a slide goes live before closing");
+   Must(LeaveProfile(brief)==SongListState.Busy&&SingleDesk.Held&&SingleDesk.Enter(home,1)==SingleDesk.Start.NotAnswering&&!File.Exists(file),"the profile stays locked while the song list is being written");
+   disk.Set();Must(LeaveProfile(patience)==SongListState.Saved&&!SingleDesk.Held&&SongUsage.Read(file) is [{Ccli:"0000001"}]&&!File.Exists(file+".writing"),"the profile is free once the list is on disk");
+   Must(SingleDesk.Enter(home)==SingleDesk.Start.First,"the next PaxCue may start");
+   songLog=new("",_=>[],(_,_)=>throw new IOException("Synthetic"));Must(live(2)&&LeaveProfile(patience)==SongListState.Failed&&!SingleDesk.Held,"a failed write is told apart, and with no writer left the profile is free");
+  }finally{
+   disk.Set();report?.Close();songLog.Finish(patience);SingleDesk.Release();songListInCheck=false;songLog=real;doc=before;if(Directory.Exists(home))Directory.Delete(home,true);
+  }
+ }
  async Task<string> VerifyScreensControlContent(Func<Task> settle){
   var sample=SampleService();var prop=new OverlayTemplate(Guid.NewGuid(),"Parking notice",Plane.Prop,new("Notice",[new(Guid.NewGuid(),ShapeType.Text,"A blue car has its lights on",80,900,1760,120,"#FFFFFF",56)]),AutoClearSeconds:1,Collection:"Hosts");sample=sample with{Overlays=[prop,new(Guid.NewGuid(),"Church logo",Plane.Prop,new("Logo",[new(Guid.NewGuid(),ShapeType.Star,"",1700,40,160,160,"#E0842C")]),Collection:"Branding")],Macros=[new("Open the service",[new(ActionKind.StartTimer,Argument:"Service starts",Seconds:300)])]};
   LoadWorkspace(sample,sample.Playlists[0].Id);SetlistView();engine.Take(3);await settle();var live=engine.State.Current;void same(string at)=>Must(ReferenceEquals(engine.State.Current,live),"live slide changed after "+at);
@@ -16,9 +47,9 @@ public partial class MainWindow{
   // Remote commands, by name.
   async Task<bool> ask(string c,string? name=null,double s=0,int? i=null)=>(await HandleRemote(new(null,c,i,name,s),default)).Ok;Must(await ask("macro","Open the service")&&engine.State.TimerDeadline!=null&&!await ask("macro","Nope"),"macro by name");var due=engine.State.TimerDeadline!.Value;Must(await ask("timer-add",null,60)&&Math.Abs((engine.State.TimerDeadline!.Value-due).TotalSeconds-60)<.01,"time added");Must(await ask("prop","Church logo")&&(await HandleRemote(new(null,"status"),default)).PropsUp!.Contains("Church logo")&&await ask("prop","Church logo"),"prop by name");Must(await ask("message","Hello <there>")&&engine.State.Layers.ContainsKey(Plane.Message)&&await ask("message","")&&!engine.State.Layers.ContainsKey(Plane.Message),"message");Must(await ask("timer-stop"),"timer stop");same("remote commands");
   // Recording from a slide: refused until allowed, then real.
-  engine.Execute(new CueAction(ActionKind.StartRecording));await settle();Must(recorder==null&&!recordingOpening&&state.Text.Contains("Allow it first"),"slide cannot start recording unasked");string recorded="recording from a slide refused until allowed";
+  engine.Execute(new CueAction(ActionKind.StartRecording));await settle();Must(recorder==null&&!recordingOpening&&state.Text.Contains("Allow it first"),"slide cannot start recording unasked");ForgetCaptureNotes();string recorded="recording from a slide refused until allowed";
   if(File.Exists(AppPlaces.Helper("MediaEncoder"))){var folder=Path.Combine(Path.GetTempPath(),"ps-rec-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);try{cueRecording=new(folder,false,recordingTarget);engine.Execute(new CueAction(ActionKind.StartRecording));Must(await Until(()=>recorder is {Frames:>6}),"slide starts recording: "+state.Text);engine.Execute(new CueAction(ActionKind.StopRecording));Must(await Until(()=>recorder==null&&!recordingEnding,15000),"slide stops recording");Must(Directory.GetFiles(folder,"Service *.mp4").Single() is var mp4&&new FileInfo(mp4).Length>1000,"recorded file");recorded="recording started and stopped by a slide only after it was allowed";LoadWorkspace(sample,sample.Playlists[0].Id);Must(cueRecording==null,"opening a workspace takes the allowance away");}finally{await recordingFinalize;Directory.Delete(folder,true);}}
-  engine.Take(3);live=engine.State.Current;
+  await VerifySongList();engine.Take(3);live=engine.State.Current;
   // Screens.
   OpenOutput(false,null);var screen=outputs.Keys.Last();ScreensPanel();var sheet=screensWindow!;sheet.UpdateLayout();Press(sheet,"Turn picture off");Must(outputs[screen].Off,"picture off");await settle();sheet.UpdateLayout();SaveWindow("screens.png",sheet);Press(sheet,"Turn picture on");Must(!outputs[screen].Off,"picture on");sheet.Close();outputs[screen].Calibration=new(TopLeftX:.12,TopLeftY:.08,BottomRightX:-.1,BottomRightY:-.05);screen.UpdateLayout();outputs[screen].InvalidateVisual();screen.UpdateLayout();SaveWindow("corners.png",screen);screen.Close();
   Must(EditOutputCalibration(new()) is {HasSpan:true,FeatherRight:>0,FeatherLeft:0},"projector row chosen");NdiPanel();CueCapturePanel();LinkPanel();DeviceOutputPanel();TimecodePanel();SongReportPanel();MediaCleanupPanel();same("opening the new windows");

@@ -32,7 +32,7 @@ public static class WorkspacePackage{
    Timelines=(d.Timelines??[]).Select(t=>t with{Events=t.Events.Select(e=>e with{Actions=actions(e.Actions)}).ToArray()}).ToArray(),MediaPaths=(d.MediaPaths??[]).Select(map).ToArray(),MediaPlaylists=(d.MediaPlaylists??[]).Select(p=>p with{Items=p.Items.Select(i=>i with{Path=map(i.Path)}).ToArray()}).ToArray(),Overlays=(d.Overlays??[]).Select(o=>o with{Visual=rewrite(o.Visual)}).ToArray(),Stickers=(d.Stickers??[]).Select(t=>t with{Artwork=rewrite(t.Artwork)}).ToArray(),MediaProfiles=(d.MediaProfiles??[]).Select(p=>p with{Path=map(p.Path),Markers=(p.Markers??[]).Select(m=>m with{Actions=actions(m.Actions)}).ToArray()}).ToArray()};
  }
  const long MediaLimit=5_000_000_000L;
- const int ManifestLimit=20_000_000,AssetLimit=10000;
+ const int ManifestLimit=64_000_000,AssetLimit=10000;
  public sealed record PackageSummary(string Label,int Presentations,int Playlists,int Cues,int Assets,long MediaBytes,int DeviceCommands,int AssignedScreens,string ManifestHash,int Disconnected=0,int WebPages=0);
  public sealed record PackageProgress(string Phase,int Done,int Total);
  // Machine-local search paths are always stripped. Hardware destination info and
@@ -134,7 +134,7 @@ public static class WorkspacePackage{
    }
   }
   var m=new Manifest(1,RewriteAssets(d,p=>byPath[p]),assets.Values.ToArray());
-  var bytes=JsonSerializer.SerializeToUtf8Bytes(m);if(bytes.Length>ManifestLimit)throw new InvalidDataException("Workspace manifest exceeds size limit.");
+  var bytes=JsonSerializer.SerializeToUtf8Bytes(m,WorkspaceJson.Compact);if(bytes.Length>ManifestLimit)throw new InvalidDataException("Workspace manifest exceeds size limit.");
   return new(bytes,files.ToArray(),folders,disconnected,Scenes(d).Sum(s=>s.Elements.Count(e=>e.Type==ShapeType.Web)));
  }
  public static void Export(Workspace d,string file,bool includeHardware=false,CancellationToken cancel=default,IProgress<PackageProgress>? progress=null){

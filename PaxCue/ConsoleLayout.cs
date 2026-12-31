@@ -16,76 +16,100 @@ public partial class MainWindow{
 
  // ---- Toolbar ---------------------------------------------------------------------------
  void BuildToolbar(DockPanel root){
-  var bar=new Grid{Margin=new Thickness(6,3,6,4)};foreach(var w in new[]{GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})bar.ColumnDefinitions.Add(new(){Width=w});var shell=FullOnly(Bar(bar));toolbarShell=shell;DockPanel.SetDock(shell,Dock.Top);root.Children.Add(shell);BuildSundayBar(root);
-  StackPanel zone(int column,double gap){var p=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,gap,0)};Grid.SetColumn(p,column);bar.Children.Add(p);toolbarZones.Add(p);return p;}
-  void line(StackPanel p)=>p.Children.Add(new Border{Width=1,Background=Tone("#33373F"),Margin=new Thickness(3,7,3,7)});
-  Button quiet(Button b){wideOnly.Add(((StackPanel)b.Content).Children[1]);return b;}var left=zone(0,0);left.Children.Add(quiet(Tool("\uE721","Search",QuickSearch)));left.Children.Add(quiet(Tool("\uE790","Themes",ThemesEditor)));line(left);modeLocked.Add(left);
-  var middle=zone(1,0);middle.Children.Add(modeTools["Show"]=Tool("\uE768","Show",()=>GoTo("Show")));middle.Children.Add(modeTools["Edit"]=Tool("\uE70F","Edit",()=>GoTo("Edit")));middle.Children.Add(modeTools["Reflow"]=Tool("\uE8D2","Reflow",()=>GoTo("Reflow")));if(!sessionPrefs.HideChurchTools){middle.Children.Add(modeTools["Bible"]=Tool("\uE82D","Bible",()=>GoTo("Bible")));}middle.Children.Add(modeTools["Chart"]=Tool("\uE8D6","Chart",()=>GoTo("Chart")));line(middle);
-  Button more;middle.Children.Add(more=MenuTool("\uE712","More",m=>FillMenu(m,[("Plan this service…\tCtrl+P",()=>OpenPlanner()),("Team and scheduling…",OpenTeam),("Library manager…\tCtrl+L",()=>OpenLibraryManager()),("Sunday view",()=>SetSundayView(true)),("",null),("Preflight check…",Preflight),("Full playlist rundown",ShowRundownOverview),("Multiview",ShowMultiview),("Output dashboard",ShowOutputDashboard),("",null),("Timeline builder…",TimelineEditor),("Calendar…",CalendarEditor),("Announcement deck…",AnnouncementDeck),("Keyboard shortcuts…",()=>ShortcutPanel())])));modeLocked.Add(more);
-  var right=zone(3,0);var bin=quiet(Tool("\uE8B9","Media",ToggleMedia));right.Children.Add(bin);modeLocked.Add(bin);
+  headerLine=new DockPanel{LastChildFill=true,VerticalAlignment=VerticalAlignment.Center};
+  var shell=FullOnly(new Border{Child=headerLine,Background=Ui.Ground,Height=68});
+  toolbarShell=shell;DockPanel.SetDock(shell,Dock.Top);root.Children.Add(shell);BuildSundayBar(root);
+  headerActions=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+  var right=headerActions;DockPanel.SetDock(right,Dock.Right);headerLine.Children.Add(right);
+  var sunday=Tool("\uE740","Sunday view",NavigateTo(()=>SetSundayView(true)));
+  Ui.Round(sunday);sunday.BorderBrush=Ui.Edge;
+  right.Children.Add(sunday);
+  foldAtNarrow.Add(((StackPanel)sunday.Content).Children[1]);
   right.Children.Add(lookTool=MenuTool("\uE7B3","Looks",m=>{foreach(var l in doc.Looks){var i=new MenuItem{Header=l.Name.Replace("_","__"),IsChecked=l.Name==engine.State.Look};i.Click+=(_,_)=>Attempt(()=>engine.Execute(new CueAction(ActionKind.SetLook,Argument:l.Name)));m.Items.Add(i);}m.Items.Add(new Separator());FillMenu(m,[("Looks…",LookEditor)]);}));
-  right.Children.Add(liveTool=MenuTool("\uE93E","Capture",m=>{
-   var recording=recorder;var streaming=liveStream;
-   // A cue can stop or replace a session while this menu is open.
-   // A stale Stop action must not affect its replacement.
-   void record(){if(!ReferenceEquals(recorder,recording))return;if(recording!=null)StopRecording();else StartRecording();}
-   void stream(){if(!ReferenceEquals(liveStream,streaming))return;if(streaming!=null)StopStreaming();else StreamingPanel();}
-   FillMenu(m,[(recording!=null?"Stop recording":"Start recording",record),("Recording quality…",RecordingSettings),("",null),
-    (streaming!=null?"Stop streaming":"Start streaming…",stream),("Recording and streaming from slides…",CueCapturePanel),("NDI…",NdiPanel)]);
-  }));liveTool.ToolTip=T("Recording and streaming");line(right);
-  right.Children.Add(Switch("Audience",false,out audienceRing));right.Children.Add(Switch("Stage",true,out stageRing));line(right);right.Children.Add(healthTool=quiet(Tool("\uE9D9","Status",ShowHealth)));MarkTool("Show");
-  // Natural text width depends on locale, the active look and capture state.
-  // Keep both screen switches readable even at the smallest supported width.
-  foreach(var tool in new[]{lookTool,more,modeTools.GetValueOrDefault("Bible"),modeTools["Chart"],modeTools["Reflow"],modeTools["Edit"],modeTools["Show"]})
-   if(tool!=null)secondaryLabels.Add(((StackPanel)tool.Content).Children[1]);
-  Loaded+=(_,_)=>FitToolbar(this.ActualWidth);
- }
- readonly List<StackPanel> toolbarZones=[];
- readonly List<UIElement> secondaryLabels=[];
- void FitToolbar(double width){
-  if(width<=0||toolbarZones.Count!=3)return;
-  var buttons=toolbarZones.SelectMany(z=>z.Children.OfType<Button>()).ToArray();
-  // Measure each label itself. A WPF toolbar that has overflowed can keep
-  // its old desired width even when the containing window gets smaller.
-  var size=new Size(double.PositiveInfinity,double.PositiveInfinity);
-  double required=24;
-  foreach(var zone in toolbarZones)foreach(var part in zone.Children.OfType<FrameworkElement>()){
-   if(part is Button b&&b.Content is StackPanel content){
-    required+=b.Margin.Left+b.Margin.Right;
-    foreach(var child in content.Children.OfType<FrameworkElement>()){
-     child.Visibility=Visibility.Visible;child.Measure(size);required+=Math.Ceiling(child.DesiredSize.Width);
-    }
-   }else{part.Measure(size);required+=part.DesiredSize.Width;}
+  right.Children.Add(liveTool=MenuTool("\uE93E","Capture",FillCaptureMenu));liveTool.ToolTip=T("Recording and streaming");
+  foldAtNarrow.Insert(0,((StackPanel)lookTool.Content).Children[1]);
+  right.Children.Add(Ui.Rule(18));
+  right.Children.Add(Switch("Audience",false,out audienceRing));right.Children.Add(Switch("Stage",true,out stageRing));
+  right.Children.Add(healthTool=MenuTool("\uE72E","Status",menu=>FillMenu(menu,[
+   ("Output dashboard",ShowOutputDashboard),("Performance and health",ShowHealth),("Preflight check…",Preflight),
+   ("",null),("Set up screens…",SetUpScreens),("Multiview",ShowMultiview)
+  ])));
+  foreach(var b in right.Children.OfType<Button>())Ui.Round(b);
+  var document=new DockPanel{HorizontalAlignment=HorizontalAlignment.Left};
+  var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+  DockPanel.SetDock(controls,Dock.Right);document.Children.Add(controls);
+  saveTool=IconButton("\uE74E","Save workspace (Ctrl+S)",NavigateTo(Save),15);
+  undoTool=IconButton("\uE7A7","Undo (Ctrl+Z)",UndoDraft,15);
+  redoTool=IconButton("\uE7A6","Redo (Ctrl+Y)",RedoDraft,15);
+  foreach(var b in new[]{saveTool,undoTool,redoTool}){
+   b.Width=b.Height=32;((TextBlock)b.Content).Foreground=Ui.Soft;controls.Children.Add(b);
   }
-  int inset=10;
-  bool fits()=>required+buttons.Length*2*inset<=width;
-  void fold(UIElement label){required-=Math.Ceiling(label.DesiredSize.Width);label.Visibility=Visibility.Collapsed;}
-  if(!fits())inset=8;
-  if(!fits())foreach(var e in wideOnly)fold(e);
-  if(!fits())inset=6;
-  if(!fits())foreach(var e in secondaryLabels){fold(e);if(fits())break;}
-  foreach(var b in buttons)b.Padding=new Thickness(inset,0,inset,0);
+  document.Children.Add(workspaceMenu=WorkspaceMenu());
+  documentTools=FullOnly(document);AttachToolbarMenu(shell);ArrangeToolbar();
+  Loaded+=(_,_)=>{SyncWorkspaceName();FitToolbar(ActualWidth);};
+ }
+ void FitToolbar(double width){
+  if(width<=0||headerActions==null||workspaceName==null||workspaceMenu==null||headerLine==null||toolbarShell==null)return;
+  var size=new Size(double.PositiveInfinity,double.PositiveInfinity);
+  double actual=width;width=Math.Max(MinimumDeskWidth,width);
+  bool small=width<1250||ActualHeight<720;
+  int edge=small?10:width<1440?16:24;
+  toolbarShell.Height=small?50:ActualHeight<800?56:64;
+  headerLine.Margin=new Thickness(edge,0,edge,0);
+  workspaceName.FontSize=VerticalToolbar?(small?23:width<1440?27:31):14;
+  workspaceMenu.Height=VerticalToolbar?(small?40:46):32;
+  // During SizeChanged, a parent can still report its previous arranged
+  // width. Measure each caption and glyph directly, including the recording
+  // timer. Only optional labels fold, never the status or output switches.
+  var actions=headerActions.Children.OfType<Button>().ToArray();
+  foreach(var v in foldAtNarrow)v.Visibility=Visibility.Visible;
+  double used=0;
+  foreach(var part in headerActions.Children.OfType<FrameworkElement>()){
+   if(part is Button b&&b.Content is StackPanel content){
+    used+=b.Margin.Left+b.Margin.Right;
+    foreach(var child in content.Children.OfType<FrameworkElement>()){
+     child.Measure(size);used+=Math.Ceiling(child.DesiredSize.Width);
+    }
+   }else{part.Measure(size);used+=Math.Ceiling(part.DesiredSize.Width);}
+  }
+  double budget=width-2*edge-(VerticalToolbar?(small?60:72)+120:2);
+  int inset=small?6:9;
+  double actionsWidth()=>used+actions.Length*2*inset;
+  double minimum=VerticalToolbar?204:railCommands.Count*(small?51:56)+16;
+  foreach(var v in foldAtNarrow){
+   if(budget-actionsWidth()>=minimum)break;
+   used-=Math.Ceiling(v.DesiredSize.Width);v.Visibility=Visibility.Collapsed;
+  }
+  if(!VerticalToolbar&&budget-actionsWidth()<railCommands.Count*47+12)inset=4;
+  if(!VerticalToolbar&&(budget-railCommands.Count*44-8)/actionsWidth()<.83)inset=2; // Else the longest words of the Capture button get too small to read.
+  foreach(var b in actions)b.Padding=new Thickness(inset,0,inset,0);
+  double maxActions=budget-(VerticalToolbar?96:railCommands.Count*44+8);
+  double scale=Math.Clamp(maxActions/Math.Max(1,actionsWidth()),.65,1);
+  if(scale==1)headerActions.LayoutTransform=Transform.Identity;
+  else headerActions.LayoutTransform=new ScaleTransform(scale,scale);
+  double remaining=budget-Math.Ceiling(actionsWidth()*scale);
+  FitRail(remaining-(remaining>railCommands.Count*50?16:5),width,small);
+  titleMenu?.Measure(size);
+  // Preserve a usable drag area before the native window controls. Narrow
+  // titles elide their text, retaining the complete workspace in the tooltip.
+  var captionBudget=actual-54-(titleMenu?.DesiredSize.Width??0)-132-82-124;
+  workspaceMenu.MaxWidth=VerticalToolbar?Math.Clamp(remaining,82,580):Math.Clamp(captionBudget,60,360);
  }
  // Show, Edit and Reflow are three views of the same song. Leaving an editor through the toolbar saves it as one undo step.
- readonly Dictionary<string,Button> modeTools=[];readonly List<UIElement> modeLocked=[];FrameworkElement? toolbarShell;Action? modeSave;Guid? modeSong;string modeName="Show";
+ readonly Dictionary<string,Button> modeTools=[];FrameworkElement? toolbarShell;Action? modeSave;Guid? modeSong;string modeName="Show";
  void MarkTool(string name){
-  modeName=name;
-  foreach(var (key,b) in modeTools){
-   bool selected=key==name;AutomationProperties.SetItemStatus(b,selected?T("Selected"):"");
-   b.Background=selected?Tone("#264365"):Brushes.Transparent;
-   var icon=(TextBlock)((StackPanel)b.Content).Children[0];
-   icon.Foreground=selected?Tone("#B6D8FF"):TextMain;
-  }
+  modeName=name;SyncRail();
  }
  void GoTo(string name){
   if(activeEditorMode==null){if(name=="Show")ShowPlaylistDetail();else if(name=="Edit")EditSelectedSlide();else if(name=="Bible")BiblePanel();else if(name=="Chart")ChartPanel();else Reflow();return;}
-  if(name==modeName||modeSave==null)return;var song=modeSong??chartMode?.Song;modeSave();if(activeEditorMode!=null||name=="Show")return;if(name is "Bible" or "Chart"||doc.Library.All(p=>p.Id!=song)){GoTo(name);return;}
+  if(modeSave==null){if(LeaveOpenView())GoTo(name);return;}
+  if(name==modeName)return;var song=modeSong??chartMode?.Song;if(!LeaveOpenView()||name=="Show")return;if(name is "Bible" or "Chart"||doc.Library.All(p=>p.Id!=song)){GoTo(name);return;}
   if(name=="Reflow"){OpenReflowMode(doc.Library.FirstOrDefault(p=>p.Id==song));return;}
   var at=engine.Cursor>=0&&engine.Cursor<engine.Sequence.Count&&engine.Sequence[engine.Cursor].Presentation==song?engine.Sequence[engine.Cursor]:engine.Sequence.FirstOrDefault(o=>o.Presentation==song);if(at!=null)EditVisualCue(at);else throw new InvalidOperationException("Add this presentation to the service to edit its slides.");
  }
- Button MenuTool(string glyph,string label,Action<ContextMenu> fill){Button b=null!;b=Tool(glyph,label,()=>{var m=new ContextMenu{PlacementTarget=b,Placement=PlacementMode.Bottom};fill(m);m.IsOpen=true;});return b;}
+ Button MenuTool(string glyph,string label,Action<ContextMenu> fill){Button b=null!;b=Tool(glyph,label,()=>{var m=new ContextMenu{PlacementTarget=b,Placement=ToolbarPlacement(b)};fill(m);m.IsOpen=true;});return b;}
  Button Switch(string label,bool stage,out Ellipse ring){
-  var b=Tool("",label,()=>SwitchOutputs(stage));var p=(StackPanel)b.Content;p.Children.RemoveAt(0);ring=new Ellipse{Width=12,Height=12,StrokeThickness=2.5,Stroke=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(2,0,2,0)};p.Children.Insert(0,new Border{Width=30,Height=16,CornerRadius=new CornerRadius(8),Background=Tone("#0D0E10"),BorderBrush=Tone("#434956"),BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,Child=ring});b.ToolTip=T(stage?"Turn the stage screens on or off":"Turn the audience screens on or off");return b;
+  var b=Tool("",label,()=>SwitchOutputs(stage));var p=(StackPanel)b.Content;p.Children.RemoveAt(0);ring=new Ellipse{Width=12,Height=12,StrokeThickness=2.5,Stroke=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(2,0,2,0)};p.Children.Insert(0,new Border{Width=30,Height=16,CornerRadius=new CornerRadius(8),Background=Ui.House,BorderBrush=Ui.Edge,BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,Child=ring});b.ToolTip=T(stage?"Turn the stage screens on or off":"Turn the audience screens on or off");return b;
  }
  /// <summary>On opens the saved screens of that kind; off closes every open one. Nothing here runs without a press.</summary>
  void SwitchOutputs(bool stage){
@@ -93,24 +117,6 @@ public partial class MainWindow{
   if(open.Length>0){foreach(var w in open)w.Close();state.Text=$"The {kind} screens are off.";return;}
   var saved=ServiceScreens.Where(p=>p.Stage==stage).ToArray();if(saved.Length>0){TurnOnScreens(saved);return;}
   if(!MayEdit)throw new InvalidOperationException($"No {kind} screen has been set up yet.");SetUpScreens();
- }
- string? captureToolbarLabel;
- bool SetCaptureStatus(bool recording,bool streaming,TimeSpan duration){
-  if(liveTool==null)return false;
-  string label=recording&&streaming?T("Recording + streaming"):recording?T("Recording"):
-   streaming?T("Streaming"):recordingOpening||streamOpening?T("Starting"):
-   recordingEnding||streamEnding?T("Finishing"):T("Capture");
-  if(recording)label+="  "+(duration.TotalHours>=1?((int)duration.TotalHours)+duration.ToString(@"\:mm\:ss"):duration.ToString(@"m\:ss"));
-  var p=(StackPanel)liveTool.Content;var words=(TextBlock)p.Children[1];
-  var color=recording||streaming?Bad:TextMain;
-  bool resize=words.Text.Length!=label.Length||((TextBlock)p.Children[0]).Foreground!=color;
-  if(captureToolbarLabel==label&&!resize)return false;
-  captureToolbarLabel=label;
-  words.MaxWidth=double.PositiveInfinity;words.TextTrimming=TextTrimming.None;words.Text=label;
-  ((TextBlock)p.Children[0]).Foreground=color;
-  AutomationProperties.SetItemStatus(liveTool,label);
-  liveTool.ToolTip=recording||streaming?label:T("Recording and streaming");
-  return resize||!recording;
  }
  void SyncToolbar(){
   if(audienceRing==null||stageRing==null||lookTool==null||liveTool==null)return;
@@ -129,14 +135,18 @@ public partial class MainWindow{
   void say(Button b,string text,Brush color){var p=(StackPanel)b.Content;var words=(TextBlock)p.Children[1];if(words.Text!=text){words.Text=text;changed=true;}words.TextTrimming=TextTrimming.CharacterEllipsis;words.MaxWidth=92;if(((TextBlock)p.Children[0]).Foreground!=color)((TextBlock)p.Children[0]).Foreground=color;}
   say(lookTool,engine.State.Look,TextMain);
   if(changed)lookTool.ToolTip=T("Looks")+"\n"+engine.State.Look;
-  changed|=SetCaptureStatus(recorder!=null,liveStream!=null,captureClock.Elapsed);
+  changed|=SetCaptureStatus(recorder!=null,StreamSending,RecordingTime);
   if(healthTool!=null){
-   bool failed=recoveryFailed||decoderErrors>0;
-   var attention=failed?T("Check status"):T("Status");
-   say(healthTool,attention,failed?Bad:TextMain);
-   AutomationProperties.SetItemStatus(healthTool,attention);
+   var signal=DeskSignal();
+   var group=(StackPanel)healthTool.Content;
+   ((TextBlock)group.Children[0]).Text=signal.Icon;
+   ((TextBlock)group.Children[1]).Foreground=signal.Ink;
+   say(healthTool,signal.Label,signal.Ink);
+   healthTool.ToolTip=signal.Detail;
+   AutomationProperties.SetItemStatus(healthTool,signal.Label);
+   AutomationProperties.SetHelpText(healthTool,signal.Detail);
   }
-  if(changed)FitToolbar(this.ActualWidth);
+  SyncWorkspaceName();if(changed)FitToolbar(this.ActualWidth);
  }
 
  // ---- Library and playlists -------------------------------------------------------------
@@ -190,7 +200,7 @@ public partial class MainWindow{
  FrameworkElement BuildMediaNav(){
   mediaNav.Background=Brushes.Transparent;mediaNav.BorderThickness=new Thickness(0);mediaNav.ItemTemplate=(DataTemplate)this.FindResource("NavRow");mediaNav.ItemContainerStyle=(Style)this.FindResource("NavItem");AutomationProperties.SetName(mediaNav,"Media lists");
   mediaNav.SelectionChanged+=(_,_)=>{if(navBusy||mediaNav.SelectedItem is not NavItem n||n.Header)return;Attempt(()=>{
-   if(n.Kind=="bin")ChooseMediaBin(n.Id);else if(n.Kind=="camera"||n.Kind=="network"){SyncMediaNav();if(n.Kind=="camera")LiveInputPanel();else NetworkVideoPanel();return;}else FilterMedia(n.Kind);mediaTitle.Text=n.Name;});};
+   if(n.Kind=="bin")ChooseMediaBin(n.Id);else if(n.Kind=="camera"||n.Kind=="network"){QueueMediaInput(n);return;}else FilterMedia(n.Kind);mediaTitle.Text=n.Name;});};
   var d=new DockPanel();var head=NavHeader("Media",MenuButton("\uE710","Add media",("Import media…",ImportMedia),("Media playlists…",MediaPlaylistEditor),("Media search folders…",MediaSearchPanel)));DockPanel.SetDock(head,Dock.Top);d.Children.Add(head);d.Children.Add(mediaNav);return d;
  }
  string mediaKind="all";
@@ -201,10 +211,6 @@ public partial class MainWindow{
  void SetNextBar(bool on){nextBar=on;sessionPrefs=sessionPrefs with{NextBar=on};StorePreferences();ShowTransport();}
  void ShowTransport(){
   if(transportBar!=null)transportBar.Visibility=nextBar||sundayView||activeEditorMode!=null?Visibility.Visible:Visibility.Collapsed;
-  if(stepForward!=null){
-   stepForward.Background=activeEditorMode==null?Ui.Blue:Tone("#253953");
-   stepForward.BorderBrush=activeEditorMode==null?Ui.Blue:Tone("#476B99");
-  }
-  UpdateStatusLine();
+  FitAdvance();SyncRail();SyncWorkspaceName();UpdateStatusLine();
  }
 }

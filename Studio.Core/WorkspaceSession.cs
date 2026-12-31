@@ -3,14 +3,16 @@ using System.Text.Json;
 namespace Studio.Core;
 public sealed record SavedWorkspace(string Path,Workspace Document,string Hash);
 public static class WorkspaceFiles{
- internal const int Limit=20_000_000;
+ // Twelve-slide songs need about 5 KB each. 3,000 of them, the most the model
+ // accepts, leave room for long texts and drawn slides.
+ internal const int Limit=64_000_000;
  static readonly JsonSerializerOptions Readable=new(){WriteIndented=true};
  // Recovery and portable imports use compact JSON. Formatting must never make a
  // valid recovered document too large to save. Keep small files human-readable.
  internal static byte[] Encode(Workspace doc,bool readable=false){
-  var data=JsonSerializer.SerializeToUtf8Bytes(doc);
-  if(data.Length>Limit)throw new InvalidDataException("Workspace exceeds the 20 MB limit.");
-  if(!readable||data.Length>1_000_000)return data;
+  var data=JsonSerializer.SerializeToUtf8Bytes(doc,WorkspaceJson.Compact);
+  if(data.Length>Limit)throw new InvalidDataException("Workspace exceeds the 64 MB limit.");
+  if(!readable||data.Length>400_000)return data;
   var formatted=JsonSerializer.SerializeToUtf8Bytes(doc,Readable);
   return formatted.Length<=Limit?formatted:data;
  }
@@ -64,13 +66,25 @@ public sealed record NetworkControl(string Address="",int Port=ShowApiServer.Def
 public sealed record SessionPreferences(int Version=1,bool RestoreLast=false,RecentWorkspace[]? Recent=null,bool Buttons=false,OperatorAccount[]? People=null,string Language="",bool HideChurchTools=false,bool SundayView=false,bool HideMedia=false,bool NextBar=false,BibleStyle? Bible=null,NetworkControl? Network=null,LightingInput? Lighting=null,bool ClassicEditor=false,
  [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SetupComplete=null,
  [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RehearsalStage=null,
- [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ScreenChoice[]? RehearsalScreens=null){
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ScreenChoice[]? RehearsalScreens=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Theme=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? WorkspaceFolder=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ToolbarPreferences? Toolbar=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ToolbarPreferences? ClassicToolbar=null,
+ [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? SoundDelay=null){
+ /// <summary>In milliseconds. It belongs to the camera and the sound card of this computer, not to a show.</summary>
+ public const int LongestSoundDelay=1000;
+ public static bool LocalFolder(string? path){
+  try{return path is {Length:>0 and <=32767}&&!path.Contains('\0')&&LocalPath.Here(path)&&LocalPath.Fixed(path)&&Path.IsPathFullyQualified(path);}catch{return false;}
+ }
  public static bool Local(string? path){
   try{return path!=null&&LocalPath.Here(path)&&path.EndsWith(".presenter.json",StringComparison.OrdinalIgnoreCase)&&LocalPath.Fixed(path);}catch{return false;}
  }
  public SessionPreferences Normalize(){
   if(Version!=1)return new();
-  return this with{Recent=(Recent??[]).Where(x=>x!=null&&Local(x.Path)).DistinctBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).Take(12).ToArray(),People=(People??[]).Where(p=>p is {Name.Length:>0,Salt.Length:32,Hash.Length:64}).Take(50).ToArray(),Language=Language??"",Bible=Bible?.Normalize(),Network=Network is {Valid:true}?Network:null,Lighting=Lighting is {Valid:true}?Lighting:null};
+  return this with{WorkspaceFolder=LocalFolder(WorkspaceFolder)?WorkspaceFolder:null,Toolbar=Toolbar?.Normalize(false),ClassicToolbar=ClassicToolbar?.Normalize(true),
+   Theme=Theme is "Pax" or "Classic" ? Theme : null,Recent=(Recent??[]).Where(x=>x!=null&&Local(x.Path)).DistinctBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).Take(12).ToArray(),People=(People??[]).Where(p=>p is {Name.Length:>0,Salt.Length:32,Hash.Length:64}).Take(50).ToArray(),Language=Language??"",Bible=Bible?.Normalize(),Network=Network is {Valid:true}?Network:null,Lighting=Lighting is {Valid:true}?Lighting:null,
+   SoundDelay=SoundDelay is >0 and <=LongestSoundDelay?SoundDelay:null};
  }
  public SessionPreferences Touch(string path,Guid playlist){
   if(!Local(path))return this;path=System.IO.Path.GetFullPath(path);

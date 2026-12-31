@@ -29,6 +29,10 @@ static class WindowFrame{
   w.Template=(ControlTemplate)look["Frame"];if(slot!=null)SetSlot(w,slot);if(GetBackdrop(w)==null)SetBackdrop(w,new Border{Background=Ui.House});Chrome(w);
   w.SetBinding(CaptionProperty,new System.Windows.Data.Binding(nameof(Window.Title)){Source=w,Converter=ShortTitle.Only});
   Button min=Key(w,"Min")!,max=Key(w,"Max")!,close=Key(w,"Close")!;
+  if((sheet||!w.ShowInTaskbar)&&w.Template.FindName("Caption",w) is TextBlock caption){
+   caption.FontFamily=Ui.Display;caption.FontSize=17;
+   AutomationProperties.SetHeadingLevel(caption,System.Windows.Automation.AutomationHeadingLevel.Level1);
+  }
   if(sheet||!w.ShowInTaskbar)min.Visibility=Visibility.Collapsed;if(sheet||w.ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize)max.Visibility=Visibility.Collapsed;
   void name(Button b,string text){AutomationProperties.SetName(b,Ui.T(text));b.ToolTip=Ui.T(text);}
   void fit(){bool big=w.WindowState==WindowState.Maximized;name(max,big?"Restore window":"Maximize window");SetInset(w,big&&w.WindowStyle!=WindowStyle.None?Overhang(w):new Thickness());}
@@ -42,7 +46,7 @@ static class WindowFrame{
   };
  }
  /// <summary>Turns the frame off for full screen and back on again. Call it when WindowStyle has changed.</summary>
- internal static void Chrome(Window w)=>WindowChrome.SetWindowChrome(w,w.WindowStyle==WindowStyle.None?null:new WindowChrome{CaptionHeight=33,CornerRadius=new CornerRadius(0),GlassFrameThickness=new Thickness(0,0,0,1),UseAeroCaptionButtons=false,ResizeBorderThickness=new Thickness(5)});
+ internal static void Chrome(Window w)=>WindowChrome.SetWindowChrome(w,w.WindowStyle==WindowStyle.None?null:new WindowChrome{CaptionHeight=38,CornerRadius=new CornerRadius(0),GlassFrameThickness=new Thickness(0,0,0,1),UseAeroCaptionButtons=false,ResizeBorderThickness=new Thickness(5)});
  // Windows places a maximized window a few pixels past every edge of the screen, to hide its frame there.
  static Thickness Overhang(Window w){var dpi=VisualTreeHelper.GetDpi(w);double x=(GetSystemMetrics(32)+GetSystemMetrics(92))/dpi.DpiScaleX,y=(GetSystemMetrics(33)+GetSystemMetrics(92))/dpi.DpiScaleY;return new Thickness(x,y,x,y);}
  static void Toggle(Window w)=>w.WindowState=w.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
@@ -73,7 +77,7 @@ static class WindowFrame{
  /// <summary>The taskbar keeps the full title. The bar inside the app does not repeat the app's name.</summary>
  sealed class ShortTitle:System.Windows.Data.IValueConverter{
   internal static readonly ShortTitle Only=new();
-  public object Convert(object? value,Type t,object? p,System.Globalization.CultureInfo c){var s=value as string??"";const string app="PaxCue";if(s.StartsWith("PaxCue  |  ",StringComparison.Ordinal))return s;return s.StartsWith(app)&&s.Length>app.Length?s[app.Length..].TrimStart(' ','|','·','•'):s;}
+  public object Convert(object? value,Type t,object? p,System.Globalization.CultureInfo c){var s=value as string??"";const string app="PaxCue";if(s.StartsWith("PaxCue  |  ",StringComparison.Ordinal))return "";return s.StartsWith(app+" - ",StringComparison.Ordinal)||s.StartsWith(app+" | ",StringComparison.Ordinal)||s.StartsWith(app+" · ",StringComparison.Ordinal)||s.StartsWith(app+" • ",StringComparison.Ordinal)?s[app.Length..].TrimStart(' ','-','|','·','•'):s;}
   public object ConvertBack(object? value,Type t,object? p,System.Globalization.CultureInfo c)=>throw new NotSupportedException();
  }
 }

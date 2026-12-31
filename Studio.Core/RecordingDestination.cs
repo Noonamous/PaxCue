@@ -24,6 +24,8 @@ public sealed class RecordingDestination{
   if(changed)throw new IOException(partial==null?"The recording destination changed during setup. Choose a different file.":
    (length.HasValue?"Recording destination changed. ":"A file appeared at the recording destination. ")+"The completed recording is at "+partial);
  }
+ /// <summary>Takes away our own partial file if no picture ever went into it, so that a start that came to nothing leaves nothing behind. One with pictures always stays.</summary>
+ internal static void Discard(string partial){try{File.Delete(partial);}catch(Exception e)when(e is IOException or UnauthorizedAccessException){}}
  internal const string NoFrames="No frames were recorded. The destination was left unchanged.";
  internal void Commit(string partial,int frames){
   // A real header alone is never a successful recording. In particular a stop

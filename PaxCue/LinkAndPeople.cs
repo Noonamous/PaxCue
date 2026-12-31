@@ -8,8 +8,9 @@ namespace PresenterStudio;
 public partial class MainWindow{
  LinkFollower? follower;readonly List<LinkLeader> leaders=[];LinkCue? lastLink;long lastLinkTake;ButtonPipe? buttonPipe;
  void SyncLink(Snapshot s){
+  // Correcting the words of the same take is not a new cue for the other computers.
   if(leaders.Count==0)return;LinkCue? now=s.AudienceBlack?new("black"):!s.Layers.ContainsKey(Plane.Slide)?new("clear"):engine.Cursor>=0&&engine.Cursor<engine.Sequence.Count?LinkMatch.Describe(engine.Sequence,engine.Cursor):null;
-  if(now==null||now==lastLink&&s.TakeSerial==lastLinkTake)return;lastLink=now;lastLinkTake=s.TakeSerial;foreach(var l in leaders)l.Send(now);
+  if(now==null||s.CueSerial==lastLinkTake&&(now==lastLink||now.Kind=="take"&&lastLink?.Kind=="take"))return;lastLink=now;lastLinkTake=s.CueSerial;foreach(var l in leaders)l.Send(now);
  }
  void FollowLink(LinkCue c)=>Dispatcher.BeginInvoke(()=>Attempt(()=>{
   switch(c.Kind){case "black":ManualBlack();break;case "clear":ManualClear();break;case "take":int i=LinkMatch.Find(engine.Sequence,c);if(i<0||engine.Sequence[i].Cue.Disabled)state.Text=$"The leading computer shows {c.Title}, slide {c.SlideInSong}. This service does not have that exact slide, so nothing changed here.";else ManualTake(i);break;}}));
@@ -21,7 +22,7 @@ public partial class MainWindow{
   var code=new TextBox{MaxLength=100};
   panel.Children.Add(StaffInput("Link code, the same on every computer",code));
   var status=Note("");status.Margin=new Thickness(0,12,0,10);
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(status,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(status);
   var stop=Btn("Stop linking",StopLink);stop.Click+=(_,_)=>show();
   panel.Children.Add(StaffHeading("Follow another computer"));var mine=new ComboBox{ItemsSource=PrivateAddresses(),SelectedIndex=0};System.Windows.Automation.AutomationProperties.SetName(mine,T("This computer’s address"));var follow=Btn("Follow on this address",()=>{if(mine.SelectedItem is not IPAddress a)throw new InvalidOperationException("This computer is not on a private network.");StopLink();follower=new(a,49320,code.Text,FollowLink);show();});var followRow=new DockPanel{Margin=new Thickness(0,0,0,6)};follow.Margin=new Thickness(8,0,0,0);DockPanel.SetDock(follow,Dock.Right);followRow.Children.Add(follow);followRow.Children.Add(mine);panel.Children.Add(followRow);if(mine.Items.Count==0){follow.IsEnabled=false;panel.Children.Add(Note("This computer is not on a private network."));}panel.Children.Add(Note("Windows may ask to allow PaxCue on your private network the first time."));
   panel.Children.Add(StaffHeading("Lead other computers"));var to=new TextBox{AcceptsReturn=true,MinHeight=60};System.Windows.Automation.AutomationProperties.SetName(to,"Addresses to lead");panel.Children.Add(Label("Their addresses, one per line"));panel.Children.Add(to);var lead=Btn("Lead these computers",()=>{var list=to.Text.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(t=>IPAddress.TryParse(t,out var a)&&RemoteScope.AllowedBind(a)?new IPEndPoint(a,49320):throw new InvalidDataException(t+" is not a private network address.")).ToArray();if(list.Length is 0 or >10)throw new InvalidDataException("Enter one to ten addresses.");Lead(list,code.Text);show();});lead.HorizontalAlignment=HorizontalAlignment.Left;lead.Margin=new Thickness(0,8,0,0);panel.Children.Add(lead);
@@ -53,7 +54,7 @@ public partial class MainWindow{
  void PeoplePanel(){
   var panel=new StackPanel{Margin=new Thickness(20)};var w=Dialog("People",panel,560,620);peopleWindow=w;w.Closed+=(_,_)=>peopleWindow=null;var body=new StackPanel();var status=Note("");
   status.Foreground=Bad;
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(status,System.Windows.Automation.AutomationLiveSetting.Assertive);
+  LiveRegions.Region(status,System.Windows.Automation.AutomationLiveSetting.Assertive);
   void draw(){
    body.Children.Clear();var people=sessionPrefs.People??[];if(people.Length==0)body.Children.Add(Note("Everyone can edit until you add a person. The first person needs full access."));
    else{body.Children.Add(Note(person==null?"Nobody is signed in, so the service can be run but not changed.":$"{person.Name} is signed in and can "+(person.Role==OperatorRole.Everything?"change everything.":"run the service.")));var who=new ComboBox{ItemsSource=people,ItemTemplate=NamedTemplate("Name"),SelectedIndex=0};var pin=new PasswordBox{MinHeight=28,MaxLength=60};body.Children.Add(StaffPair(StaffInput("Sign in",who),StaffInput("PIN",pin)));var row=new WrapPanel{Margin=new Thickness(0,8,0,0)};body.Children.Add(row);row.Children.Add(Primary(Btn("Sign in",()=>{var a=(OperatorAccount)who.SelectedItem;if(!a.Opens(pin.Password)){pin.Clear();pin.Focus();status.Text=T("That PIN is not right.");return;}person=a;status.Text="";draw();})));if(person!=null)row.Children.Add(Btn("Sign out",()=>{person=null;status.Text="";draw();}));}

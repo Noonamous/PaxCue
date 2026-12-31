@@ -57,13 +57,34 @@ public partial class MainWindow{
    Must(emptyHeading()&&bible.Found.Items.Count==0,"an empty search has feedback");
    bible.Query.Text="replacement";UpdateLayout();
    Must(!emptyHeading()&&bible.Found.Parent==null&&bible.Run.Length==0,"new typing immediately clears stale zero-hit results");
+   // Use the real routed key path with a counter in place of a take. The
+   // layout rehearsal separately checks taking this kind of slide live.
+   var version=Named<ComboBox>(activeEditorMode!,"Translation");
+   version.SelectedItem=version.Items.OfType<BibleVersion>().Single(v=>v.Id==fixtureId);
+   bible.Query.Text="John 1:1";bible.Find();UpdateLayout();
+   var verse=bible.Cards.Single();int invokes=0;
+   var take=verse.Take;verse.Take=()=>invokes++;
+   try{
+    Must(verse.Focusable&&KeyboardNavigation.GetIsTabStop(verse)&&preview(verse,Key.Enter)&&invokes==1&&
+     preview(verse,Key.Space)&&invokes==2,"Tab-reachable Bible preview accepts Enter and Space exactly once");
+    bible.Query.Text="replacement";UpdateLayout();
+    Must(bible.Cards.Count==0&&verse.Parent==null,"changing the query detaches the old card");
+    // Keep the old control in the visual tree to exercise the window's stale-card guard.
+    Host.Children.Add(verse);
+    try{Must(preview(verse,Key.Enter)&&invokes==2,"an old Bible card cannot be taken");}
+    finally{Host.Children.Remove(verse);}
+    var behind=cueCards.OfType<CueCard>().First(c=>PresentationSource.FromVisual(c)!=null);
+    var showTake=behind.Take;behind.Take=()=>invokes++;
+    try{Must(preview(behind,Key.Space)&&invokes==2,"the underlying Show card stays inert in Bible");}
+    finally{behind.Take=showTake;}
+   }finally{verse.Take=take;}
    CloseMode();
 
    var art=new Scene("Draft",[new(Guid.NewGuid(),ShapeType.Rectangle,"",20,20,200,100),new(Guid.NewGuid(),ShapeType.Text,"Before",200,300,1000,240)]);
    var editor=new VisualEditor(this,art){Opacity=0,ShowInTaskbar=false,ShowActivated=false};
    try{editor.Show();editor.UpdateLayout();editor.CheckLetterDraft(Must);}finally{editor.Close();}
    Must(engine.State.TakeSerial==live.TakeSerial&&ReferenceEquals(engine.State.Current,live.Current),"draft changes leave live output alone");
-   return "Verified invalid plan edits, correction and undo, picker keyboard routing, Bible zero-match reset and pending letter image edits.";
+   return "Verified invalid plan edits, correction and undo, picker keyboard routing, Bible zero-match reset, guarded keyboard activation and pending letter image edits.";
   }finally{
    if(activeEditorMode!=null)CloseMode();
    var fixture=Path.Combine(BibleFolder,fixtureId.ToString("N")+".bible.json");if(File.Exists(fixture))File.Delete(fixture);

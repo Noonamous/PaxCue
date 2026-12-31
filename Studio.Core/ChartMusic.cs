@@ -19,8 +19,9 @@ public static class ChartMusic{
   loose=new(@"^[(\[]*(?:[A-G][#b]?(?:maj|min|m|sus|dim|aug|add|no|alt|M|\+|-|°|ø|Δ|[0-9]|b|#|\(|\)|,)*)?(?:/[A-G][#b]?)?[)\]*]*$",Plain),
   bar=new(@"^(?:(?:[|:٪%/·.•\-–—*]|𝄆|𝄇)+|\(?(?:x\s*[0-9]+|[0-9]+\s*x|[0-9]+\.|[0-9]+(?:st|nd|rd|th))\)?|×\s*[0-9]+)$",Any),
   cue=new(@"^(?:\([^()]*\)|build|all in|soft|down|hold|tacet|stop|break|drums only|no drums|repeat|fade(?: out)?|to (?:chorus|bridge|verse|tag|coda|ending|intro|outro)(?: [0-9]+)?)$",Any),
+  aside=new(@"^\([^()]*\)$",Plain),
   token=new(@"\[([^\]\n]+)\]|\((?:[^()]|\([^()]*\))*\)(?:/[A-G][#b]?)?|\S+?(?=\s|\[|$)",Plain),
-  trailing=new(@"\s+(\((?:to [^)]*|x\s*[0-9]+|all in|build|hold|repeat|tacet)\)|x[0-9]+|[0-9]+x)$",Any),bracket=new(@"\[([^\[\]\r\n]+)\]",Plain);
+  trailing=new(@"\s+(\([^()]*\)|x\s?[0-9]+|[0-9]+\s?x|×\s?[0-9]+|[0-9]+\s?×|/{2,}|[|:]*\|[|:\s]*)$",Any),bracket=new(@"\[([^\[\]\r\n]+)\]",Plain),closing=new(@"\s*\[[^\[\]\r\n]+\]$",Plain|RegexOptions.RightToLeft);
  static int Mod(int n)=>(n%12+12)%12;
  static string Plainly(string s)=>s.Replace('♯','#').Replace('♭','b');
  public static string NormalizeKey(string? value){
@@ -43,6 +44,8 @@ public static class ChartMusic{
  public static bool IsChord(string? s)=>s is{Length:>0 and <72}&&(NoChord(s)||loose.IsMatch(Plainly(s))&&s.Any(c=>c is >='A' and <='G')||chord.IsMatch(Plainly(s)));
  public static bool IsBar(string s)=>bar.IsMatch(s);
  public static bool IsCue(string s)=>cue.IsMatch(s);
+ /// <summary>An echo such as (oh oh oh): in parentheses, but for singing. Brackets always stay with the band.</summary>
+ public static bool Sung(string s){s=bracket.Replace(s,"").Trim();return aside.IsMatch(s)&&s.Any(char.IsLetter)&&!ChartNames.IsDirection(s);}
  static string?[] Spelling(string key){
   var names=new string?[12];var scale=key.EndsWith('m')?Minor:Major;
   for(int i=0;i<7;i++){int pitch=Mod(Pitch(key)+scale[i]),letter=(Letters.IndexOf(key[0])+i)%7,off=Mod(pitch-Natural[letter]);if(off is 0 or 1 or 11)names[pitch]=Letters[letter]+(off==0?"":off==1?"#":"b");}
@@ -57,17 +60,39 @@ public static class ChartMusic{
   if(!numbers)return Regex.Replace(Regex.Replace(made,@"^(\(?[A-G][#b]?)(?:min|-)","$1m",Plain),@"^(\(?[A-G][#b]?)maj(?=/|$)","$1",Plain);
   made=Regex.Replace(Regex.Replace(made,@"([0-9])dim","$1o",Plain),@"([0-9])aug","$1+",Plain);var first=new Regex(@"([0-9])(?:min|-)",Plain);made=first.Replace(made,"$1m",1);return Regex.Replace(made,@"([0-9])maj(?=/|$)","$1",Plain);
  }
+ // The scale numbers of a band chart: 1, 6-, 4maj7, 57, b7, 5/7.
+ static readonly Regex number=new(@"^\(?([b#]?)([1-7])((?:maj|min|sus|add|dim|aug|no|[mMΔø°o+\-]|11|13|[245679]|[#b](?:5|9|11|13)|[(),])*?)(?:/([b#]?)([1-7]))?\)?\*?$",Plain);
+ public static bool IsNumber(string s)=>s.Length is >0 and <24&&number.IsMatch(Plainly(s));
+ /// <summary>A scale number as the chord it stands for in this key. Letters stay the one stored form, so transposing, capo and slides need no second path.</summary>
+ public static string FromNumber(string label,string key){
+  var m=number.Match(Plainly(label));key=NormalizeKey(key);if(!m.Success||key=="")return label;
+  string note(string sign,string degree){
+   int step=degree[0]-'1',pitch=Mod(Pitch(key)+(key.EndsWith('m')?Minor:Major)[step]+(sign=="b"?-1:sign=="#"?1:0)),letter=(Letters.IndexOf(key[0])+step)%7,off=Mod(pitch-Natural[letter]+6)-6;
+   return Math.Abs(off)<=1?Letters[letter]+(off==0?"":off>0?"#":"b"):(off>0?Sharps:Flats)[pitch];
+  }
+  var kind=m.Groups[3].Value;if(kind.StartsWith('-'))kind="m"+kind[1..];else if(kind.StartsWith('o')||kind.StartsWith('°'))kind="dim"+kind[1..];else if(kind.StartsWith('+'))kind="aug"+kind[1..];
+  return note(m.Groups[1].Value,m.Groups[2].Value)+kind+(m.Groups[5].Success?"/"+note(m.Groups[4].Value,m.Groups[5].Value):"");
+ }
+ public static string RelativeMajor(string key){key=NormalizeKey(key);return key.EndsWith('m')?Keys[Mod(Pitch(key)+3)]:key;}
  static ChartMark Kind(string s)=>IsChord(s)?ChartMark.Chord:IsBar(s)?ChartMark.Bar:ChartMark.Cue;
+ /// <summary>Puts directions typed at the end of a lyric in brackets. They are for the band, never for the screen, whatever chords or notes stand after them.</summary>
+ public static string Directed(string raw,string gap){
+  var after="";
+  while(true){
+   var note=closing.Match(raw);if(note.Success&&note.Index>0){after=note.Value+after;raw=raw[..note.Index];continue;}
+   var end=trailing.Match(raw);if(!end.Success||end.Groups[1].Value[0]=='('&&!ChartNames.IsDirection(end.Groups[1].Value)||bracket.Replace(raw[..end.Index],"").Trim()=="")return raw+after;after=gap+"["+end.Groups[1].Value+"]"+after;raw=raw[..end.Index];
+  }
+ }
  public static ChartLine Parse(string raw){
-  raw=Regex.Replace(raw.Trim(),@"\s*\[\s*\]","");if(raw=="")return new("",[],false);if(!IsChord(raw)&&IsCue(raw))raw="["+raw+"]";
+  raw=Regex.Replace(raw.Trim(),@"\s*\[\s*\]","");if(raw=="")return new("",[],false);if(!IsChord(raw)&&!Sung(raw)&&(IsCue(raw)||ChartNames.IsDirection(raw)))raw="["+raw+"]";
   bool band(Match m)=>m.Groups[1].Success||IsChord(m.Value)||IsBar(m.Value)||IsCue(m.Value);
   // Tight bars such as |G|D| only open up when nothing on the line is a lyric.
   if(raw.Contains('|')){var open=Regex.Replace(raw,@"([:|]*\|[:|]*)"," $1 ").Trim();if(token.Matches(open).All(band))raw=open;}
   var parts=token.Matches(raw);var rest=bracket.Replace(raw," ").Trim();
-  if(!Regex.IsMatch(raw,@"\][^\s\[|:%]")&&parts.Count>0&&parts.All(band)&&(rest==""||parts.Count>1||IsBar(rest)||IsChord(rest)||IsCue(rest)))
+  if(!Regex.IsMatch(raw,@"\][^\s\[|:%]")&&parts.Count>0&&parts.All(band)&&(rest==""||parts.Count>1||IsBar(rest)||IsChord(rest)||IsCue(rest))&&!(parts.Any(m=>!m.Groups[1].Success&&Sung(m.Value))&&!parts.Any(m=>!m.Groups[1].Success&&IsChord(m.Value))))
    return new("",parts.Select(m=>(m.Groups[1].Success?m.Groups[1].Value:m.Value).Trim()).Where(s=>s!="").Select(s=>new ChartToken(0,s,Kind(s),true)).ToArray(),true);
-  // A direction typed at the end of a lyric is for the band, never for the screen.
-  raw=trailing.Replace(raw," [$1]");var words=new StringBuilder();var tokens=new List<ChartToken>();int at=0;
+  raw=Directed(raw," ");
+  var words=new StringBuilder();var tokens=new List<ChartToken>();int at=0;
   void add(string s){if(words.Length==0||char.IsWhiteSpace(words[^1]))s=s.TrimStart();words.Append(s);}
   foreach(Match m in bracket.Matches(raw)){
    add(raw[at..m.Index]);at=m.Index+m.Length;var label=m.Groups[1].Value.Trim();if(label!="")tokens.Add(new(words.Length,label,Kind(label),at>=raw.Length||char.IsWhiteSpace(raw[at])||raw[at]=='['));

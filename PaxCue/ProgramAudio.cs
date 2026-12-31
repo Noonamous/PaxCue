@@ -28,26 +28,32 @@ public sealed class ProgramAudio:IDisposable{
    byte[] head=new byte[20];using var deadline=CancellationTokenSource.CreateLinkedTokenSource(source.Token);deadline.CancelAfter(TimeSpan.FromSeconds(8));await stream.ReadExactlyAsync(head,deadline.Token);
    if(System.Text.Encoding.ASCII.GetString(head,0,7)!="STAUD01"||BitConverter.ToInt32(head,8)!=48000||BitConverter.ToInt32(head,12)!=2||BitConverter.ToInt32(head,16)!=16)throw new InvalidDataException("Invalid audio adapter format");
    if(run!=Volatile.Read(ref generation))throw new OperationCanceledException("The audio capture was stopped.");
-   var active=new PcmFanout();bus=active;pcm=active.Subscribe();
+   var active=new PcmFanout(paced:true);bus=active;pcm=active.Subscribe();var clock=new SoundClock(Stopwatch.Frequency);
    Status=synthetic?"Synthetic audio active":"PaxCue process-only audio active";
    reader=Task.Run(async()=>{
     try{
      while(!source.IsCancellationRequested){
-      var packet=new byte[3840];await stream.ReadExactlyAsync(packet,source.Token);if(run!=Volatile.Read(ref generation))break;
+      var packet=new byte[3840];await stream.ReadExactlyAsync(packet,source.Token);long now=Stopwatch.GetTimestamp();if(run!=Volatile.Read(ref generation))break;
       int maximum=0;
       for(int i=0;i<packet.Length;i+=2)maximum=Math.Max(maximum,Math.Abs((int)BitConverter.ToInt16(packet,i)));
       if(run!=Volatile.Read(ref generation))break;
       Volatile.Write(ref peak,maximum);
-      active.Publish(packet);
+      active.Publish(clock.Take(packet,now));
      }
     }catch(OperationCanceledException){}catch(Exception ex){if(run==Volatile.Read(ref generation)&&!source.IsCancellationRequested)Status="App audio ended: "+ex.Message;}
     finally{try{if(run==Volatile.Read(ref generation)&&p.HasExited){var e=await errors;if(e.Length>0&&run==Volatile.Read(ref generation))Status="App audio ended: "+e.Trim();}}catch{}}
    });
   }catch{if(run==Volatile.Read(ref generation))Stop();throw;}
  }
+ internal void Expect(double seconds)=>pcm?.Expect(seconds);
  public byte[] Pull(int bytes){
   if(bytes<0||bytes>PcmFanout.MaxBytes||bytes%4!=0)throw new ArgumentOutOfRangeException(nameof(bytes));
   return pcm?.Pull(bytes)??new byte[bytes];
+ }
+ /// <summary>For a stream: each destination reads the sound at a position of its own. The common one is given up, so that nobody has to keep it moving.</summary>
+ internal PcmFanout.Feed Reader(){
+  var active=bus??throw new IOException(Status);
+  pcm?.Dispose();return active.Subscribe();
  }
  public bool Running=>process is {HasExited:false}&&reader is {IsCompleted:false};
  public int BufferedBytes=>pcm?.Buffered??0;

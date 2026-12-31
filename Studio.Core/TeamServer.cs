@@ -17,7 +17,7 @@ public sealed class TeamServer:IDisposable{
   if(h.GetValueOrDefault("Host")!=bind+":"+Port||h.ContainsKey("Transfer-Encoding"))return;var origin=h.GetValueOrDefault("Origin");if(origin!=null&&origin!=Url.TrimEnd('/'))return;var code=h.GetValueOrDefault("X-Volunteer")??"";
   async Task send(int status,string type,byte[] body,string csp="default-src 'none'"){var pre=Encoding.ASCII.GetBytes($"HTTP/1.1 {status} {(status==200?"OK":"No")}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: {csp}\r\n\r\n");await s.WriteAsync(pre,limit.Token);await s.WriteAsync(body,limit.Token);}
   Task json(int status,object o)=>send(status,"application/json",JsonSerializer.SerializeToUtf8Bytes(o));
-  if(req[0]=="GET"&&req[1]=="/"){var nonce=Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));await send(200,"text/html; charset=utf-8",Encoding.UTF8.GetBytes(Page.Replace("__NONCE__",nonce)),$"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");return;}
+  if(req[0]=="GET"&&req[1]=="/"){var nonce=Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));await send(200,"text/html; charset=utf-8",Encoding.UTF8.GetBytes(OperatorWeb.Volunteer(Page).Replace("__NONCE__",nonce)),$"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");return;}
   // The request is read to its end before any answer, or the phone could see a broken connection instead of the reason.
   byte[] body=[];if(req[0]=="POST"){if(!int.TryParse(h.GetValueOrDefault("Content-Length"),out int n)||n is <2 or >4096)return;body=new byte[n];await s.ReadExactlyAsync(body,limit.Token);}
   if(code.Length!=32){await json(403,new{Message="This link is not valid. Ask for a new one."});return;}
@@ -146,7 +146,7 @@ form{display:grid;gap:12px;margin-top:14px}
    <form id="dates">
     <div class="dates">
      <label>First day<input id="from" type="date" required></label>
-     <label>Last day (optional)<input id="to" type="date"></label>
+     <label>Last day (optional)<input id="to" type="date" aria-describedby="formStatus"></label>
     </div>
     <label>Reason (optional)<input id="why" maxlength="300"></label>
     <button id="add" class="mutation">Add days away</button>
@@ -452,11 +452,19 @@ $('more').onclick=()=>{
 $('moreAway').onclick=()=>{
  const first=awayLimit;awayLimit+=8;updateAway();setAccess();$('away').children[first]?.querySelector('button').focus();
 };
+const rangeWarning='Choose a last day on or after the first day.';
+function correctRange(){
+ const from=$('from').value,last=$('to').value,status=$('formStatus');
+ if(last&&from&&last<from)return;
+ if(status.textContent===rangeWarning){text(status,'');status.className='';}
+ $('to').removeAttribute('aria-invalid');
+}
+for(const id of ['from','to'])$(id).addEventListener('input',correctRange);
 $('dates').addEventListener('submit',async e=>{
  e.preventDefault();if(saving||!online)return;
  const from=$('from').value,last=$('to').value,reason=$('why').value;
  if(last&&last<from){
-  text($('formStatus'),'Choose a last day on or after the first day.');$('formStatus').className='error';$('to').focus();return;
+  text($('formStatus'),rangeWarning);$('to').setAttribute('aria-invalid','true');$('formStatus').className='error';$('to').focus();return;
  }
  const ok=await act('away',{from,to:last||from,reason},'Days away saved.',$('formStatus'));
  // Never discard an unsaved correction, including edits made during the request.

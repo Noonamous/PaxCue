@@ -64,22 +64,42 @@ static class ChartPages{
 public partial class MainWindow{
  Window? chartPagesWindow;
  void ChartPagesPanel(Presentation song,Guid[] order,(Presentation Song,Guid[] Order)[] set,string reading,bool service){
-  var panel=new DockPanel{Margin=new Thickness(18)};var w=Dialog("Chart pages",panel,760,820);chartPagesWindow=w;w.Closed+=(_,_)=>chartPagesWindow=null;var side=new StackPanel{Width=210,Margin=new Thickness(18,0,0,0)};DockPanel.SetDock(side,Dock.Right);panel.Children.Add(side);
+  var panel=new DockPanel{Margin=new Thickness(18)};
+  var w=Dialog("Chart pages",panel,892,812);
+  chartPagesWindow=w;
+  w.Closed+=(_,_)=>chartPagesWindow=null;
+  var side=new StackPanel();
+  var options=new Border{
+   Width=264,Padding=new Thickness(16),Margin=new Thickness(20,0,0,0),
+   CornerRadius=new CornerRadius(14),Background=Ui.Panel,VerticalAlignment=VerticalAlignment.Top,
+   Child=new ScrollViewer{Content=side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false}
+  };
+  DockPanel.SetDock(options,Dock.Right);
+  panel.Children.Add(options);
+  var title=Ui.Words("Page setup",20,Ui.Text,true);
+  title.Margin=new Thickness(0,0,0,12);
+  side.Children.Add(title);
+  var preview=new DockPanel();
+  panel.Children.Add(preview);
   var one=new RadioButton{Content=T("This song"),IsChecked=true,Foreground=TextMain,Margin=new Thickness(0,0,0,6)};var all=new RadioButton{Content=T("Every song in the service"),Foreground=TextMain,Margin=new Thickness(0,0,0,12),IsEnabled=service&&set.Length>1};if(all.IsEnabled){side.Children.Add(one);side.Children.Add(all);}
   side.Children.Add(Label("Read as"));string[] ways=["Chords","Capo","Numbers"];var how=new ComboBox{ItemsSource=new[]{T("Chords"),T("Capo chords"),T("Numbers")},SelectedIndex=Math.Max(0,Array.IndexOf(ways,reading))};System.Windows.Automation.AutomationProperties.SetName(how,"Read as");side.Children.Add(how);
   side.Children.Add(Label("Paper"));bool metric=System.Globalization.RegionInfo.CurrentRegion.IsMetric;var size=new ComboBox{ItemsSource=new[]{"Letter","A4"},SelectedIndex=metric?1:0};System.Windows.Automation.AutomationProperties.SetName(size,"Paper");side.Children.Add(size);
-  var full=new CheckBox{Content=T("Write repeated parts in full"),Foreground=TextMain,Margin=new Thickness(0,14,0,14)};side.Children.Add(full);var face=new Image{MaxHeight=Math.Clamp(SystemParameters.WorkArea.Height-120,220,600),Stretch=Stretch.Uniform};System.Windows.Automation.AutomationProperties.SetName(face,T("Chart pages"));var frame=new Border{Child=face,Background=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top};panel.Children.Add(frame);
+  var full=new CheckBox{Content=T("Write repeated parts in full"),Foreground=TextMain,Margin=new Thickness(0,14,0,14)};side.Children.Add(full);var face=new Image{MaxHeight=Math.Clamp(SystemParameters.WorkArea.Height-120,220,708),Stretch=Stretch.Uniform};System.Windows.Automation.AutomationProperties.SetName(face,T("Chart pages"));var frame=new Border{Child=face,Background=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top};
   int page=0;List<DrawingVisual> pages=[];Size paper()=>size.SelectedIndex==0?new(816,1056):new(793.7,1122.5);List<DrawingVisual> make(Size s)=>(all.IsChecked==true?set:[(song,order)]).SelectMany(x=>ChartPages.Make(x.Song,x.Order,ways[how.SelectedIndex],full.IsChecked==true,s)).ToList();
   var where=Small("",12);where.HorizontalAlignment=HorizontalAlignment.Center;where.Margin=new Thickness(8,0,8,0);
-  var turn=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,14)};
+  var turn=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,10,0,0)};
   Action<int>? movePage=null;
   var back=IconButton("\uE76B","Previous page",()=>movePage?.Invoke(-1));var forward=IconButton("\uE76C","Next page",()=>movePage?.Invoke(1));
   movePage=by=>show(page+by);
-  turn.Children.Add(back);turn.Children.Add(where);turn.Children.Add(forward);side.Children.Add(turn);
+  turn.Children.Add(back);turn.Children.Add(where);turn.Children.Add(forward);DockPanel.SetDock(turn,Dock.Bottom);preview.Children.Add(turn);preview.Children.Add(frame);
   // Turning a page should render one existing page. Only layout or selection changes repaginate the service.
   void show(int index){
    if(pages.Count==0){face.Source=null;where.Text="";turn.Visibility=Visibility.Collapsed;return;}
-   page=Math.Clamp(index,0,pages.Count-1);face.Source=ChartPages.Picture(pages[page],paper(),110);
+   page=Math.Clamp(index,0,pages.Count-1);
+   // Draw the same page at the current display's resolution. Avoid rasterising
+   // the preview and then downsampling it a second time at fractional DPI.
+   face.Source=new DrawingImage(pages[page].Drawing);
    where.Text=string.Format(T("Page {0} of {1}"),page+1,pages.Count);
    turn.Visibility=pages.Count>1?Visibility.Visible:Visibility.Collapsed;
    back.IsEnabled=page>0;forward.IsEnabled=page+1<pages.Count;

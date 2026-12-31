@@ -41,14 +41,17 @@ sealed class Rounded:Border{
 public sealed class Thumb:Border{
  public static readonly DependencyProperty PictureProperty=DependencyProperty.Register(nameof(Picture),typeof(Scene),typeof(Thumb),new PropertyMetadata(null,(o,e)=>((Thumb)o).Show(e.NewValue as Scene)));
  public Scene? Picture{get=>(Scene?)GetValue(PictureProperty);set=>SetValue(PictureProperty,value);}
- public Thumb(){Background=Brushes.Black;this.SnapsToDevicePixels=true;}
- void Show(Scene? s){if(s==null){Child=null;return;}var face=Child as Surface??new Surface();face.Preview(s.Seen());Child=face;}
+ public Thumb(){
+  Background=Brushes.Black;SnapsToDevicePixels=true;
+  SizeChanged+=(_,e)=>{var clip=new RectangleGeometry(new Rect(e.NewSize),6,6);clip.Freeze();Clip=clip;};
+ }
+ void Show(Scene? s){if(s==null){Child=null;return;}var face=Child as Surface??new Surface();DesignPreview.Quality(face);face.Preview(s.Seen());Child=face;}
 }
 /// <summary>The thin line between two panels. It is easy to catch, and turns blue while it can be dragged.</summary>
 sealed class Divide:GridSplitter{
  internal Divide(bool upright){
   Background=Brushes.Transparent;HorizontalAlignment=HorizontalAlignment.Stretch;VerticalAlignment=VerticalAlignment.Stretch;ResizeDirection=upright?GridResizeDirection.Columns:GridResizeDirection.Rows;ResizeBehavior=GridResizeBehavior.PreviousAndNext;Focusable=false;Template=null;Margin=upright?new Thickness(-3,0,-3,0):new Thickness(0,-3,0,-3);Panel.SetZIndex(this,20);
-  var line=new Border{Background=Ui.Rim,IsHitTestVisible=false};if(upright)line.Width=1;else line.Height=1;var hot=new Border{Background=Ui.Blue,Opacity=0,IsHitTestVisible=false};if(upright)hot.Width=3;else hot.Height=3;
+  var line=new Border{Background=upright?Brushes.Transparent:Ui.Rim,IsHitTestVisible=false};if(upright)line.Width=1;else line.Height=1;var hot=new Border{Background=Ui.Sky,Opacity=0,IsHitTestVisible=false};if(upright)hot.Width=3;else hot.Height=3;
   shown=new Grid{Background=Brushes.Transparent};shown.Children.Add(line);shown.Children.Add(hot);Hold(shown);this.MouseEnter+=(_,_)=>Motion.To(hot,OpacityProperty,1,120);this.MouseLeave+=(_,_)=>Motion.To(hot,OpacityProperty,0);
  }
  readonly Grid shown;
@@ -62,14 +65,17 @@ sealed class Divide:GridSplitter{
 /// <summary>The whole service as one line of color, a mark for every slide. What has been shown is bright, and the light sits on what is live.</summary>
 sealed class ServiceLine:Grid{
  internal sealed record Song(string Title,int First,int Count);
- readonly Rectangle all=new(){Opacity=.42},done=new(){HorizontalAlignment=HorizontalAlignment.Left};readonly Border head=new(){Width=5,CornerRadius=new CornerRadius(2.5),Background=Ui.Live,HorizontalAlignment=HorizontalAlignment.Left,Visibility=Visibility.Collapsed};
+ readonly Rectangle all=new(),done=new(){HorizontalAlignment=HorizontalAlignment.Left,Height=1,VerticalAlignment=VerticalAlignment.Bottom};readonly Border head=new(){Width=5,CornerRadius=new CornerRadius(2.5),Background=Ui.Live,HorizontalAlignment=HorizontalAlignment.Left,Visibility=Visibility.Collapsed};
  readonly TranslateTransform move=new();readonly RectangleGeometry cut=new();Song[] songs=[];int total,at=-1;readonly TextBlock tip=new();readonly ToolTip bubble;IReadOnlyList<Occurrence>? drawn;
  internal event Action<int>? Go;
  internal ServiceLine(){
-  Height=22;Background=Brushes.Transparent;Cursor=Cursors.Hand;head.RenderTransform=move;all.Margin=done.Margin=new Thickness(0,4,0,4);done.Clip=cut;foreach(UIElement e in new UIElement[]{all,done,head}){e.IsHitTestVisible=false;Children.Add(e);}
+  Height=22;Background=Brushes.Transparent;Cursor=Cursors.Hand;head.RenderTransform=move;all.Margin=new Thickness(0,7,0,7);done.Margin=new Thickness(0,0,0,4);done.Clip=cut;foreach(UIElement e in new UIElement[]{all,done,head}){e.IsHitTestVisible=false;Children.Add(e);}
   bubble=new ToolTip{Content=tip,Placement=PlacementMode.Relative,PlacementTarget=this};this.ToolTip=bubble;ToolTipService.SetInitialShowDelay(this,60);AutomationProperties.SetName(this,"Service at a glance");
   SizeChanged+=(_,_)=>Place(false);this.MouseMove+=(_,e)=>{if(Hit(e) is not int i)return;tip.Text=Describe(i);bubble.HorizontalOffset=e.GetPosition(this).X+12;bubble.VerticalOffset=20;};
-  this.MouseEnter+=(_,_)=>Motion.To(all,OpacityProperty,.75,120);this.MouseLeave+=(_,_)=>Motion.To(all,OpacityProperty,.42);this.MouseLeftButtonUp+=(_,e)=>{if(Hit(e) is int i)Go?.Invoke(i);};
+  int? down=null;
+  this.MouseLeftButtonDown+=(_,e)=>{down=Hit(e);e.Handled=true;};
+  this.MouseLeave+=(_,_)=>down=null;
+  this.MouseLeftButtonUp+=(_,e)=>{var selected=down;down=null;if(selected is int i&&Hit(e)==i)Go?.Invoke(i);e.Handled=true;};
  }
  int? Hit(MouseEventArgs e)=>total==0||this.ActualWidth<=0?null:Math.Clamp((int)(e.GetPosition(this).X/this.ActualWidth*total),0,total-1);
  internal string Describe(int i){
@@ -99,7 +105,7 @@ sealed class ServiceLine:Grid{
    var ink=new SolidColorBrush(color(slides[i].Color));ink.Freeze();g.Children.Add(new GeometryDrawing(ink,null,new RectangleGeometry(new Rect(i,0,Math.Max(.2,j-i-gap),1))));
    if(found.Count==0||slides[found[^1].First].Entry!=slides[i].Entry)found.Add(new(slides[i].Title,i,j-i));else found[^1]=found[^1] with{Count=j-found[^1].First};i=j;
   }
-  g.Freeze();songs=[..found];all.Fill=done.Fill=new DrawingBrush(g){Stretch=Stretch.Fill};at=-2;
+  g.Freeze();songs=[..found];all.Fill=new DrawingBrush(g){Stretch=Stretch.Fill};done.Fill=Ui.Live;at=-2;
  }
  internal void Live(int index){if(index==at)return;bool travel=at>=0&&index>=0;at=index;Place(travel);}
  void Place(bool travel){

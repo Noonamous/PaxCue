@@ -31,10 +31,10 @@ public sealed partial class VisualEditor{
  internal void MoveActions(Panel to){foreach(var e in new[]{historyBar,finishBar}){((Panel)e.Parent).Children.Remove(e);to.Children.Add(e);}toolStrip.Visibility=Visibility.Collapsed;}
  void ZoomBy(double by)=>zoom.Value=Math.Abs(zoom.Value*by-1)<.08?1:Math.Clamp(zoom.Value*by,zoom.Minimum,zoom.Maximum);
  FrameworkElement FooterRow(){
-  AutomationProperties.SetName(zoom,"Zoom");var row=new DockPanel{Height=32};var right=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,8,0)};DockPanel.SetDock(right,Dock.Right);row.Children.Add(right);right.Children.Add(spot);
-  Button flag(string text,string tip,Func<bool> now,Action flip){Button b=null!;void show(){b.Background=now()?On:Nothing;AutomationProperties.SetItemStatus(b,now()?"On":"Off");}b=Tool(Ui.Words(text),text,()=>{flip();show();marks.InvalidateVisual();},62,tip);b.Height=24;show();return b;}
+  AutomationProperties.SetName(zoom,"Zoom");var row=new DockPanel{Height=38};var right=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,8,0)};DockPanel.SetDock(right,Dock.Right);row.Children.Add(right);right.Children.Add(spot);
+  Button flag(string text,string tip,Func<bool> now,Action flip){Button b=null!;void show(){b.Background=now()?On:Nothing;AutomationProperties.SetItemStatus(b,now()?"On":"Off");}b=Tool(Ui.Words(text),text,()=>{flip();show();marks.InvalidateVisual();},72,tip);b.Height=28;show();return b;}
   right.Children.Add(flag("Guides","Lines that help objects line up while you drag. Hold Ctrl to drag freely.",()=>guidesOn,()=>guidesOn=!guidesOn));right.Children.Add(flag("Grid","A 64 pixel grid. Objects move in steps of 16.",()=>gridOn,()=>gridOn=!gridOn));right.Children.Add(flag("Margins","The area that is safe on every screen, and the middle of the slide.",()=>safeOn,()=>safeOn=!safeOn));right.Children.Add(Ui.Rule(16));
-  Button small(string glyph,string name,Action run){var b=Tool(Ui.Glyph(glyph,11),name,run,26);b.Height=24;return b;}right.Children.Add(small("\uE738","Zoom out",()=>ZoomBy(.8)));right.Children.Add(zoom);right.Children.Add(small("\uE710","Zoom in",()=>ZoomBy(1.25)));var percent=Ui.Words("Fit");var whole=Tool(percent,"Show the whole slide",()=>zoom.Value=1,50,"Show the whole slide (Ctrl+0)");whole.Height=24;right.Children.Add(whole);
+  Button small(string glyph,string name,Action run){var b=Tool(Ui.Glyph(glyph,11),name,run,28);b.Height=28;return b;}right.Children.Add(small("\uE738","Zoom out",()=>ZoomBy(.8)));right.Children.Add(zoom);right.Children.Add(small("\uE710","Zoom in",()=>ZoomBy(1.25)));var percent=Ui.Words("Fit");var whole=Tool(percent,"Show the whole slide",()=>zoom.Value=1,50,"Show the whole slide (Ctrl+0)");whole.Height=28;right.Children.Add(whole);
   VisualEditor.TextTip(info);zoom.ValueChanged+=(_,_)=>{percent.Text=zoom.Value==1?Ui.T("Fit"):$"{zoom.Value*100:0}%";FitCanvas();};row.Children.Add(info);return row;
  }
  void BuildCanvas(FrameworkElement slide){
@@ -50,7 +50,10 @@ public sealed partial class VisualEditor{
  }
  // The whole slide fits when the zoom is at its middle setting.
  void FitCanvas(){
-  if(scroller==null||scroller.ActualWidth<60||scroller.ActualHeight<60)return;double side=scroller.ActualHeight<420?22:34;var scale=Math.Max(.05,Math.Min((scroller.ActualWidth-side*2)/1920,(scroller.ActualHeight-side*2)/1080))*zoom.Value;fit.Margin=new Thickness(side);fit.Width=1920*scale;fit.Height=1080*scale;marks.InvalidateVisual();
+  if(scroller==null||scroller.ActualWidth<60||scroller.ActualHeight<60)return;
+  var bars=zoom.Value>1?ScrollBarVisibility.Auto:ScrollBarVisibility.Hidden;
+  scroller.VerticalScrollBarVisibility=scroller.HorizontalScrollBarVisibility=bars;
+  double side=scroller.ActualHeight<420?15:28;var scale=Math.Max(.05,Math.Min((scroller.ActualWidth-side*2-2)/1920,(scroller.ActualHeight-side*2-2)/1080))*zoom.Value;fit.Margin=new Thickness(side);fit.Width=1920*scale;fit.Height=1080*scale;marks.InvalidateVisual();
  }
  sealed class Ruler(FrameworkElement slide,bool upright):DrawnElement{
   static readonly Pen Tick=Frozen();static readonly Typeface Face=new("Segoe UI");static readonly Brush Back=Ui.Panel;

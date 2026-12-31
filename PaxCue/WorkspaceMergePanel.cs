@@ -15,7 +15,7 @@ public partial class MainWindow{
   var collections=new CheckBox{Content=T("Import library collections"),Foreground=TextMain,IsChecked=true};panel.Children.Add(collections);
   var preview=StaffHeading("");panel.Children.Add(preview);
   var warning=Note("");warning.Foreground=Warn;panel.Children.Add(warning);
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(preview,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(preview);
   panel.Children.Add(StaffHint("Device commands, output settings, calendars, timelines, macros and global media profiles stay in the source workspace."));
   MergeResult result(){return WorkspaceMerge.Libraries(doc,source,sets.IsChecked==true,collections.IsChecked==true);}
   void show(){

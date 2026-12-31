@@ -94,7 +94,7 @@ public partial class MainWindow{
    case ["announcement","slide_index"]:return J(new{announcement_index=where(Showing(true))});
    case ["presentation","focused"]:return J(FocusedSong is Presentation f?SongId(f):null);
    case ["presentation" or "announcement","active" or "focused","timeline"]:return J(new{is_running=runner?.Phase==RunPhase.Running,current_time=Math.Round(runner?.Position??0,2)});
-   case ["presentation","chord_chart","updates"]:return J("change "+s.TakeSerial);
+   case ["presentation","chord_chart","updates"]:return J("change "+(s.TakeSerial+s.ReviseSerial));
    case ["presentation",var id,"thumbnail",var at]:{if(SongAt(id) is not Presentation song||!int.TryParse(at,out int i))return ApiResult.Missing;var run=SlidesOf(song,Showing(false));return i>=0&&i<run.Length?Shot(run[i].Cue.Visual,q):ApiResult.Missing;}
    case ["presentation",var id]:return SongAt(id) is Presentation one?J(new{presentation=Describe(one,SlidesOf(one,Showing(false)))}):null;
    case ["groups"]or["global_groups"]:return J((doc.GroupPresets??GroupPreset.Defaults).Select((g,i)=>new{id=Ref(NameId("group",g.Name),g.Name,i),color=Tint(g.Color)}).ToArray());
@@ -128,7 +128,11 @@ public partial class MainWindow{
    case ["stage","layout_map"]:return J(Stages().Select((d,i)=>new{screen=Ref(d.Id,d.Name,i),layout=LayoutOf(d)}).ToArray());
    case ["stage","screen",var id,"layout"]:{var all=Stages();int i=Where(all,id,x=>x.Id,x=>x.Name);return i<0?null:J(LayoutOf(all[i]));}
    case ["stage","layout",var id,"thumbnail"]:{var t=(doc.StageTemplates??[]).FirstOrDefault(x=>NameId("layout",x.Name).ToString()==id||string.Equals(x.Name,id,StringComparison.OrdinalIgnoreCase));return t==null?null:Shot(t.Layout,q);}
-   case ["capture","status"]:{bool busy=recorder!=null||liveStream!=null;return J(new{status=busy?"active":"inactive",capture_time=busy?Clock(captureClock.Elapsed.TotalSeconds):"00:00:00",status_description=recorder!=null?"Recording":liveStream!=null?"Streaming":""});}
+   case ["capture","status"]:{
+    bool recording=recorder!=null&&!RecordingInterrupted,streaming=StreamSending;
+    bool busy=recording||streaming;
+    return J(new{status=busy?"active":"inactive",capture_time=busy?Clock((recording?RecordingTime:streamClock.Elapsed).TotalSeconds):"00:00:00",status_description=recording?"Recording":streaming?"Streaming":""});
+   }
    case ["video_inputs"]:return J(Array.Empty<object>());
    case ["playlists"]:return J(doc.Playlists.Where(x=>x.Folder is null or "").Select(PlaylistInfo).Concat(doc.Playlists.Where(x=>x.Folder is {Length:>0}).GroupBy(x=>x.Folder).Select((g,i)=>(object)new{id=Ref(NameId("folder",g.Key),g.Key,i),type="group",playlists=g.Select(PlaylistInfo).ToArray()})).ToArray());
    case ["playlist","focused"]:{var list=doc.Playlists.First(x=>x.Id==playlist);var e=FocusedEntry;return J(new{playlist=Ref(list.Id,list.Name,Array.IndexOf(doc.Playlists,list)),item=e==null?null:Ref(e.Id,doc.Library.FirstOrDefault(x=>x.Id==e.PresentationId)?.Title??"",Array.FindIndex(ServicePlanner.Lines(list),l=>l.Id==e.Id))});}
@@ -271,6 +275,7 @@ public partial class MainWindow{
  }
 
  void StopShowApi(){showApi?.Dispose();showApi=null;}
+#if MAC
  void StartShowApi(NetworkControl n){StopShowApi();var server=new ShowApiServer(HandleShowApi,n.Address==""?null:System.Net.IPAddress.Parse(n.Address),n.Port,n.Only==""?null:System.Net.IPAddress.Parse(n.Only));try{server.Start();}catch{server.Dispose();throw;}showApi=server;}
  void ResumeShowApi(){if(verify||sessionPrefs.Network is not NetworkControl n)return;try{StartShowApi(n);}catch(Exception e) when(e is System.Net.Sockets.SocketException or ArgumentException){state.Text="Controller connection did not start: "+e.Message;}}
  /// <summary>Settings for Bitfocus Companion and other controllers made for ProPresenter.</summary>
@@ -282,7 +287,7 @@ public partial class MainWindow{
   T named<T>(T c,string name) where T:Control{panel.Children.Add(Label(name));System.Windows.Automation.AutomationProperties.SetName(c,name);panel.Children.Add(c);return c;}
   var where=named(new ComboBox{ItemsSource=addresses,SelectedItem=addresses.Contains(saved.Address)?saved.Address:addresses[0]},"Who can connect");var port=named(new TextBox{Text=saved.Port.ToString()},"Port");var only=named(new TextBox{Text=saved.Only},"Allow only this device address (optional)");
   var feedback=Note("");feedback.Foreground=Warn;feedback.Visibility=Visibility.Collapsed;
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(feedback,System.Windows.Automation.AutomationLiveSetting.Assertive);
+  LiveRegions.Region(feedback,System.Windows.Automation.AutomationLiveSetting.Assertive);
   void error(string message){feedback.Text=T(message);feedback.Visibility=message==""?Visibility.Collapsed:Visibility.Visible;}
   Button on=null!,off=null!,copy=null!;
   void show(){
@@ -312,4 +317,5 @@ public partial class MainWindow{
   where.SelectionChanged+=(_,_)=>scope();scope();
   panel.Children.Add(Note("Settings are saved on this computer."));show();if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();}else w.ShowDialog();
  }
+#endif
 }

@@ -13,12 +13,15 @@ namespace PresenterStudio;
 public partial class MainWindow{
  // The locator is an operator-only overlay. It never selects a playlist, calls
  // ManualTake or changes the engine cursor. Repeated sections stay separate.
- readonly TextBox cueFind=new(){MaxLength=120,MinHeight=26,Padding=new Thickness(25,2,6,2),VerticalAlignment=VerticalAlignment.Center};
+ readonly TextBox cueFind=new(){MaxLength=120,MinHeight=30,FontSize=13,Padding=new Thickness(30,2,8,2),VerticalAlignment=VerticalAlignment.Center};
  readonly DispatcherTimer cueFindDelay=new(){Interval=TimeSpan.FromMilliseconds(90)};
- readonly TextBlock cueFindCount=Ui.Words("",11,Ui.Sky,true),cueReturnLabel=Ui.Words("",12,Ui.Text,true);
- readonly TextBlock cueFindHint=Ui.Words(""),cueFoundLabel=Ui.Words("",11,Ui.Text,true);
- readonly Border cueHighlight=new(){IsHitTestVisible=false,Visibility=Visibility.Collapsed,HorizontalAlignment=HorizontalAlignment.Left,
-  VerticalAlignment=VerticalAlignment.Top,CornerRadius=new CornerRadius(6),BorderThickness=new Thickness(2),BorderBrush=Ui.Sky,RenderTransform=new TranslateTransform()};
+ readonly TextBlock cueFindCount=Ui.Words("",12,Ui.Sky,true),cueReturnLabel=Ui.Words("",12,Ui.Text,true);
+ readonly TextBlock cueFindHint=Ui.Words("",13);
+ readonly Border cueFindShortcut=new(){IsHitTestVisible=false,CornerRadius=new CornerRadius(4),
+  BorderBrush=Ui.Edge,BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,
+  HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,7,0),Padding=new Thickness(4,0,4,1),Child=Ui.Words("Ctrl+G",11,Ui.Soft)};
+ readonly Rectangle cueHighlight=new(){IsHitTestVisible=false,Visibility=Visibility.Collapsed,HorizontalAlignment=HorizontalAlignment.Left,
+  VerticalAlignment=VerticalAlignment.Top,RadiusX=12,RadiusY=12,StrokeThickness=1.5,StrokeDashArray=new DoubleCollection{4,2},Stroke=Ui.Sky,RenderTransform=new TranslateTransform()};
  Button cueReturn=null!,cueBack=null!,cueForward=null!,cueReset=null!;
  IReadOnlyList<Occurrence>? locatorSource;
  CueCard? cueTabTarget;
@@ -38,8 +41,8 @@ public partial class MainWindow{
   target.Margin=new Thickness(0,0,6,0);
   position.Children.Add(target);position.Children.Add(cueReturnLabel);
   cueReturn=Btn("",ReturnToCue);cueReturn.Content=position;
-  cueReturn.Background=Ui.Lift;cueReturn.BorderBrush=Ui.Edge;cueReturn.MinHeight=26;
-  cueReturn.Margin=new Thickness(5,0,0,0);cueReturn.Padding=new Thickness(7,0,7,0);
+  cueReturn.Background=Brushes.Transparent;cueReturn.BorderBrush=Brushes.Transparent;cueReturn.MinHeight=30;
+  cueReturn.Margin=new Thickness(5,0,0,0);cueReturn.Padding=new Thickness(8,0,8,0);
   cueReturn.ToolTip=T("Return to the current cue")+"  (Ctrl+Home)";
   AutomationProperties.SetName(cueReturn,T("Return to the current cue"));
   DockPanel.SetDock(cueReturn,Dock.Right);row.Children.Add(cueReturn);
@@ -51,12 +54,13 @@ public partial class MainWindow{
   cueBack=IconButton("\uE70E",T("Previous match"),()=>MoveMatch(-1),12);
   cueForward=IconButton("\uE70D",T("Next match"),()=>MoveMatch(1),12);
   cueReset=IconButton("\uE711",T("Clear cue search"),()=>{ResetCueFind();cueFind.Focus();},11);
-  foreach(var b in new[]{cueBack,cueForward,cueReset}){b.Width=24;b.Margin=new Thickness(0);actions.Children.Add(b);}
+  foreach(var b in new[]{cueBack,cueForward,cueReset}){b.Width=28;b.MinHeight=28;b.Margin=new Thickness(0);actions.Children.Add(b);}
 
   var field=new Grid();field.Children.Add(cueFind);row.Children.Add(field);
-  var lens=Icon("\uE721",12,TextMuted);lens.HorizontalAlignment=HorizontalAlignment.Left;
-  lens.Margin=new Thickness(8,0,0,0);lens.IsHitTestVisible=false;field.Children.Add(lens);
-  cueFindHint.Margin=new Thickness(26,0,5,0);cueFindHint.Foreground=TextMuted;
+  var lens=Icon("\uE721",14,TextMuted);lens.HorizontalAlignment=HorizontalAlignment.Left;
+  lens.Margin=new Thickness(10,0,0,0);lens.IsHitTestVisible=false;field.Children.Add(lens);
+  field.Children.Add(cueFindShortcut);cueFind.SizeChanged+=(_,_)=>SyncCueHint();
+  cueFindHint.Foreground=TextMuted;
   cueFindHint.IsHitTestVisible=false;field.Children.Add(cueFindHint);
   AutomationProperties.SetName(cueFind,T("Find a cue"));
   cueFind.ToolTip=T("Enter moves between matches. Tab focuses the slide. Esc returns to the current cue.");
@@ -64,15 +68,16 @@ public partial class MainWindow{
   void fit(){
    double w=foot.ActualWidth;
    bool active=cueFind.Text.Length!=0;
-   cueFindHint.Visibility=active?Visibility.Collapsed:Visibility.Visible;
+   SyncCueHint();
    actions.Visibility=active?Visibility.Visible:Visibility.Collapsed;
-   zoom.Visibility=w>=(active?650:512)?Visibility.Visible:Visibility.Collapsed;
-   views.Visibility=w>=(active?484:380)?Visibility.Visible:Visibility.Collapsed;
-   make.Visibility=w>=(active?380:266)?Visibility.Visible:Visibility.Collapsed;
-   cueReturn.Visibility=active&&w<360?Visibility.Collapsed:Visibility.Visible;
+   zoom.Visibility=w>=(active?695:536)&&!tableView?Visibility.Visible:Visibility.Collapsed;
+   views.Visibility=w>=(active?549:384)?Visibility.Visible:Visibility.Collapsed;
+   make.Visibility=w>=(active?408:312)?Visibility.Visible:Visibility.Collapsed;
+   cueReturn.Visibility=active&&w<342?Visibility.Collapsed:Visibility.Visible;
   }
-  foot.SizeChanged+=(_,_)=>fit();fit();
+  foot.SizeChanged+=(_,_)=>fit();viewTabs!.SelectionChanged+=(_,_)=>fit();fit();
   cueFind.TextChanged+=(_,_)=>{
+   ClearOrderLocation();
    fit();cueFindDelay.Stop();cueResults=[];cueResult=-1;PlaceCueMatch();
    cueBack.IsEnabled=cueForward.IsEnabled=false;cueFindCount.Text="";
    cueFindCount.ToolTip=null;AutomationProperties.SetName(cueFindCount,"");
@@ -83,20 +88,45 @@ public partial class MainWindow{
    if(HandleFindKey(e.Key,Keyboard.Modifiers,e.IsRepeat))e.Handled=true;
   };
 
-  // Draw around the outside of the card, leaving LIVE and the group colour
-  // intact. This lives inside the scroll viewport, never on any output.
-  var marker=new StackPanel{Orientation=Orientation.Horizontal};
-  var symbol=Icon("\uE721",10);symbol.Margin=new Thickness(0,0,4,0);
-  marker.Children.Add(symbol);marker.Children.Add(cueFoundLabel);
-  cueHighlight.Child=new Border{Background=Tone("#1B458E"),CornerRadius=new CornerRadius(0,0,5,0),
-   Padding=new Thickness(5,2,5,3),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Child=marker};
+  // Search outlines the entire cue, including its caption. It is deliberately
+  // distinct from the solid live frame and cannot intercept a mouse press.
   ((Grid)cueScroll!.Content).Children.Add(cueHighlight);
-  groupStack.LayoutUpdated+=(_,_)=>{if(FoundIndex>=0)PlaceCueMatch();};
-  // Resizing can move a match to a different row. Follow the reflow once
-  // the viewport is measured without fighting deliberate manual scrolling.
+  groupStack.LayoutUpdated+=(_,_)=>{if(LocatedIndex>=0)PlaceCueMatch();};
+  // A shrinking drawer or narrower screen can re-wrap a whole song. Track
+  // the cue that was actually visible, so a resize does not undo a deliberate
+  // scroll ahead or pull an operator away from a search or a focused cue.
+  CueKey? visible=null;
+  CueCard? pending=null;
+  CueCard? anchor(){
+   if(sundayView||browsing||activeEditorMode!=null||LocatedIndex>=0)return null;
+   if(Keyboard.FocusedElement is CueCard focus&&CardAtIndex(focus.Index)==focus)return focus;
+   if(chosenSlides.Count>0)return CardAtIndex(chosenAnchor);
+   return CardAtIndex(engine.BetweenGroups?engine.NextIndex:engine.Cursor);
+  }
   cueScroll.ScrollChanged+=(_,e)=>{
-   if(e.ViewportWidthChange==0&&e.ViewportHeightChange==0&&e.ExtentHeightChange==0)return;
-   if(!sundayView&&CardAtIndex(FoundIndex) is CueCard card&&CardPlace(card) is Rect bounds)FitCue(bounds);
+   ShowOrderTarget();
+   bool resized=e.ViewportWidthChange!=0||e.ViewportHeightChange!=0;
+   var card=anchor();
+   if(card!=null&&CardPlace(card) is Rect r){
+    var key=KeyOf(card.Cue);
+    double oldTop=e.VerticalOffset-e.VerticalChange;
+    bool wasHere=visible==key||r.Bottom>oldTop&&r.Top<oldTop+e.ViewportHeight-e.ViewportHeightChange;
+    visible=r.Bottom>e.VerticalOffset&&r.Top<e.VerticalOffset+e.ViewportHeight?key:null;
+    if(mediaVisible&&resized&&wasHere&&pending!=card){
+     pending=card;
+     Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+      if(pending!=card)return;
+      pending=null;
+      if(mediaVisible&&anchor()==card&&CardPlace(card) is Rect settled)FitCue(settled);
+     }));
+    }
+   }else visible=null;
+   if(!resized&&e.ExtentHeightChange==0){
+    if(e.VerticalChange!=0)pending=null;
+    return;
+   }
+   if(e.ViewportHeightChange!=0)ResizeCards();
+   if(!sundayView&&CardAtIndex(LocatedIndex) is CueCard match&&CardPlace(match) is Rect bounds)FitCue(bounds);
   };
  }
 
@@ -106,15 +136,23 @@ public partial class MainWindow{
   if(cueFind.Text.Length!=0)cueFind.Text=string.Empty;
  }
 
+ void SyncCueHint(){
+  bool plain=cueFind.Text.Length==0;
+  bool showKey=plain&&cueFind.ActualWidth>=210&&AutomationProperties.GetAcceleratorKey(cueFind)=="Ctrl+G";
+  cueFindShortcut.Visibility=showKey?Visibility.Visible:Visibility.Collapsed;
+  cueFindHint.Visibility=plain?Visibility.Visible:Visibility.Collapsed;
+  cueFindHint.Text=cueFind.ActualWidth<152?T("Find a cue"):T("Cue # or words");
+  cueFindHint.Margin=new Thickness(31,0,showKey?62:7,0);
+ }
  void SyncCueLocator(){
   if(cueReturn==null)return;
   var list=engine.Sequence;
   if(!ReferenceEquals(locatorSource,list)){
    locatorSource=list;
-   ResetCueFind();
+   ClearOrderLocation();ResetCueFind();
    bool available=ShortcutRules.Find(doc,"Ctrl+G")==null;
-   cueFindHint.Text=T("Cue # or words")+(available?"     Ctrl+G":"");
    AutomationProperties.SetAcceleratorKey(cueFind,available?"Ctrl+G":"");
+   SyncCueHint();
   }
   int i=engine.Cursor;
   bool found=i>=0&&i<list.Count;
@@ -175,13 +213,13 @@ public partial class MainWindow{
   cueFindCount.Text=c==null?T("No match"):$"{cueResult+1} / {cueResults.Length}";
   var match=c==null?cueFindCount.Text:cueFindCount.Text+", "+AutomationProperties.GetName(c);
   AutomationProperties.SetName(cueFindCount,match);cueFindCount.ToolTip=match;
-  if(c!=null){cueFoundLabel.Text="#"+(c.Index+1);RevealCue(c,false);}
+  if(c!=null)RevealCue(c,false);
   PlaceCueMatch();
   if(AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
    UIElementAutomationPeer.CreatePeerForElement(cueFindCount)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
  }
  void PlaceCueMatch(){
-  if(CardAtIndex(FoundIndex) is not CueCard c||CardPlace(c) is not Rect at){
+  if(CardAtIndex(LocatedIndex) is not CueCard c||CardPlace(c) is not Rect at){
    cueHighlight.Visibility=Visibility.Collapsed;return;
   }
   var move=(TranslateTransform)cueHighlight.RenderTransform;
@@ -200,7 +238,7 @@ public partial class MainWindow{
    cueScroll.ScrollToVerticalOffset(Math.Max(0,r.Top-Math.Max(3,(height-r.Height)/2)));
  }
  void ReturnToCue(){
-  ResetCueFind();
+  ClearOrderLocation();ResetCueFind();
   if(CardAtIndex(engine.Cursor) is CueCard current)RevealCue(current,true);
   else if(CardAtIndex(0) is CueCard first)RevealCue(first,true);
   else setList.Focus();

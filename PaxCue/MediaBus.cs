@@ -89,6 +89,12 @@ public sealed record MixLevel(double Gain,bool Muted);public sealed class MediaB
  public TimeSpan AudioPosition=>audio?.Player.Position??TimeSpan.Zero;
  public TimeSpan AudioDuration=>audio?.Player.NaturalDuration is {HasTimeSpan:true} d?d.TimeSpan:TimeSpan.Zero;
  public bool AudioPlaying=>audio?.Playing==true;
+ /// <summary>A song is playing and can be heard. A video does not count: many backgrounds have a sound track with nothing in it.</summary>
+ internal bool SongHeard{get{
+  if(audio is not {Ready:true,Playing:true} song||Muted||song.Profile.Muted)return false;
+  bool set=levels.TryGetValue(song.Bus,out var bus); // Not BusLevel, which makes an object at every call: this is asked with every picture.
+  return !(set&&bus!.Muted)&&Volume*song.Profile.Volume*(set?bus!.Gain:1)>=.01;
+ }}
  public string AudioStatus=>audio==null?"No audio":audio.Error.Length>0?audio.Error:System.IO.Path.GetFileName(audio.Path)+(routeSettings!=null?"    "+DirectRouteStatus:"");
  public bool VideoReady(Guid id)=>video.TryGetValue(id,out var t)&&t.Ready;
  public int VideoCount=>video.Count;

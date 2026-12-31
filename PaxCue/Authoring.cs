@@ -13,9 +13,10 @@ public partial class MainWindow{
  bool browsing;
  sealed record MediaItem(string Path){public string Label=>System.IO.Path.GetFileName(Path);public string Icon=>MediaPlaylistRun.IsAudio(Path)?"\uE8D6":MediaPlaylistRun.IsImage(Path)?"\uE91B":"\uE714";public override string ToString()=>Label;public System.Windows.Media.Imaging.BitmapSource? Thumbnail=>MediaThumb(Path);}
  /// <summary>One line in the service list. A header row has no entry and can never be selected or taken.</summary>
- sealed record HeaderRow(Guid Id,string Label,Brush Color,string Detail){public bool IsHeader=>true;public bool IsSlot=>false;public string Number=>"";public bool Live=>false;public Scene? Picture=>null;public double Share=>0;}
+ sealed record HeaderRow(Guid Id,string Label,Brush Color,string Detail){public bool IsHeader=>true;public bool IsSlot=>false;public string Number=>"";public bool Live=>false;public bool UpNext=>false;public Scene? Picture=>null;public double Share=>0;}
  sealed class SetRow(Entry entry,string label,string detail="",string number="",Brush? color=null,Scene? picture=null):System.ComponentModel.INotifyPropertyChanged{
-  bool live;double share;public Scene? Picture=>picture;public double Share{get=>share;set{if(share==value)return;share=value;PropertyChanged?.Invoke(this,new(nameof(Share)));}}public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;public Entry Entry=>entry;public string Label=>label;public string Detail=>detail;public string Number=>number;public Brush Color=>color??Brushes.Transparent;public bool IsHeader=>false;public bool IsSlot=>false;
+  bool live,upNext;double share;public Scene? Picture=>picture;public double Share{get=>share;set{if(share==value)return;share=value;PropertyChanged?.Invoke(this,new(nameof(Share)));}}public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;public Entry Entry=>entry;public string Label=>label;public string Detail=>detail;public string Number=>number;public Brush Color=>color??Brushes.Transparent;public bool IsHeader=>false;public bool IsSlot=>false;
+  public bool UpNext{get=>upNext;set{if(upNext==value)return;upNext=value;PropertyChanged?.Invoke(this,new(nameof(UpNext)));}}
   public bool Live{get=>live;set{if(live==value)return;live=value;PropertyChanged?.Invoke(this,new(nameof(Live)));}}
   public override string ToString()=>label;
  }
@@ -37,9 +38,9 @@ public partial class MainWindow{
  }
  void BrowseSelected(){
   if(Selected is not Presentation p)return;
-  StopAutomation();engine.Browse(p.Id);browsing=true;title.Text=p.Title;RefreshCues();
+  StopTimelines();engine.Browse(p.Id);browsing=true;title.Text=p.Title;RefreshCues();
  }
- void SetlistView(){StopAutomation();committedPlaylist=playlist;browsing=false;engine.LoadDraft(doc,playlist);title.Text=doc.Playlists.Single(p=>p.Id==playlist).Name;RefreshCues();}
+ void SetlistView(){StopTimelines();committedPlaylist=playlist;browsing=false;engine.LoadDraft(doc,playlist);title.Text=doc.Playlists.Single(p=>p.Id==playlist).Name;RefreshCues();}
  void NewPlaylist(){
   var name=Prompt("Name the new service",T("Sunday service"),action:"Create service");if(string.IsNullOrWhiteSpace(name))return;AddPlaylist(new Playlist(Guid.NewGuid(),ServicePlanner.UniqueName(doc,name.Trim()),[]));
  }

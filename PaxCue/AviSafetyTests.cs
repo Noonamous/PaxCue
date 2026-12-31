@@ -39,7 +39,7 @@ public static class AviSafetyTests{
     need(immutable.Written==2&&received.AsSpan(movi+8,bytes).SequenceEqual(still)&&received.AsSpan(next+8,bytes).SequenceEqual(still),"the same immutable capture may occupy two consecutive frame slots");
    }
    string small=Path.Combine(root,"cap.avi");using(var limited=new AviWriter(small,16,16,12,2000,4,null)){
-    var frame=new byte[bytes];limited.AddFrame(frame);limited.AddFrame(frame);bool cap=false;try{limited.AddFrame(frame);}catch(IOException e){cap=e.Message.Contains("size/time limit");}
+    var frame=new byte[bytes];need(limited.Left==2,"an AVI knows how many pictures it takes");limited.AddFrame(frame);limited.AddFrame(frame);need(limited.Left==0,"an AVI knows when it is full");bool cap=false;try{limited.AddFrame(frame);}catch(IOException e){cap=e.Message.Contains("size/time limit");}
     limited.Finish();need(cap&&limited.Frames==2&&new FileInfo(small).Length<=2000,"AVI cap reserves index overhead and stops valid prefix");
    }
    string failing=Path.Combine(root,"old.avi");File.WriteAllText(failing,"prior user file");string partial;
@@ -51,6 +51,11 @@ public static class AviSafetyTests{
    using(var writer=new AviWriter(changed,16,16,12,2000,2,null)){
     writer.AddFrame(new byte[bytes]);File.WriteAllText(changed,"edited while recording");bool conflict=false;try{writer.Finish();}catch(IOException e){conflict=e.Message.Contains("destination changed");}
     need(conflict&&File.ReadAllText(changed)=="edited while recording"&&File.Exists(writer.PartialPath),"changed recording destination not overwritten");
+   }
+   string none=Path.Combine(root,"none.avi");
+   using(var writer=new AviWriter(none,16,16,12,2000,2,null)){
+    bool empty=false;try{writer.Finish();}catch(IOException e){empty=e.Message==RecordingDestination.NoFrames;}
+    need(empty&&!File.Exists(none)&&!File.Exists(writer.PartialPath),"a recording without a picture leaves nothing behind");
    }
    string appeared=Path.Combine(root,"appeared.avi");
    using(var writer=new AviWriter(appeared,16,16,12,2000,2,null)){

@@ -6,28 +6,30 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Studio.Core;
 namespace PresenterStudio;
-// The tools of the wall: a rail for adding things, a small bar beside whatever is chosen, a ring of tools at the pointer,
-// looks shown with the song's own words, a strip that plays the edits back, and a box that takes plain requests.
+// Insertion, contextual tools, previewing a look and inspecting the edit history.
 public partial class MainWindow{
  internal sealed partial class WallEditor{
   TextBlock? said;TextBox? tell;TextBlock tellSays=null!;Border? bar_,tray;Canvas? ring;Border? looks;Slider ribbon=null!;Grid historyTrack=null!;TextBlock ribbonSays=null!;bool ribbonBusy,ribbonHeld;Button wallKey=null!,drawKey=null!;ListBox reachPick=null!;Point ringAt;
   static readonly Lazy<string[]> fonts=new(()=>Fonts.SystemFontFamilies.Select(f=>f.Source).Order(StringComparer.CurrentCultureIgnoreCase).ToArray());static readonly string[] favorites=["Segoe UI","Bahnschrift","Georgia","Constantia","Trebuchet MS","Verdana","Impact","Segoe Print","Candara","Consolas"];
-  Button Tap(string glyph,string? text,string tip,Action run,bool tall=false){
-   var p=new StackPanel{Orientation=tall?Orientation.Vertical:Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};if(glyph!="")p.Children.Add(Ui.Glyph(glyph,tall?17:14));if(text!=null){var t=Ui.Words(text,tall?11:12);t.HorizontalAlignment=HorizontalAlignment.Center;if(glyph!="")t.Margin=tall?new Thickness(0,5,0,0):new Thickness(7,0,0,0);p.Children.Add(t);}
-   var b=Ui.Named(new Button{Content=p,Focusable=true,Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Margin=new Thickness(1),Padding=tall?new Thickness(2,8,2,7):new Thickness(9,4,9,4)},tip);b.Click+=(_,_)=>{Hush_();Do(run);};return b;
+  Button Tap(string glyph,string? text,string tip,Action run){
+   var p=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+   if(glyph!="")p.Children.Add(Ui.Glyph(glyph,15,Ui.Soft));
+   if(text!=null){
+    var t=Ui.Words(text,13);t.HorizontalAlignment=HorizontalAlignment.Center;
+    if(glyph!="")t.Margin=new Thickness(7,0,0,0);
+    p.Children.Add(t);
+   }
+   var b=Ui.Named(new Button{Content=p,Focusable=true,Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Margin=new Thickness(1),Padding=new Thickness(9,4,9,4)},tip);
+   b.Click+=(_,_)=>{Hush_();Do(run);};return b;
   }
   void BuildTools(StackPanel tools){
-   // Everything that can be added, one press away.
-   var rail=new StackPanel{MinWidth=74,MaxWidth=104};var railBox=new Border{Child=new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false},Background=Ui.Glass,BorderBrush=Ui.Rim,BorderThickness=new Thickness(0,0,1,0)};SetRowSpan(railBox,3);Children.Add(railBox);
-   rail.Children.Add(Tap("\uE710","New slide","Add a slide with the same look",AddSlide,true));rail.Children.Add(Tap("\uE8D2","Words","Add words",AddWords,true));Button shapes=null!;shapes=Tap("","Shape","Add a shape",()=>ShapeTray(shapes),true);((StackPanel)shapes.Content).Children.Insert(0,Ui.Picture("Shapes"));rail.Children.Add(shapes);
-   rail.Children.Add(Tap("\uE91B","Picture","Add a picture",()=>ChooseFile(false,f=>AddFiles(f,null)),true));rail.Children.Add(Tap("\uE714","Video","Add a video",()=>ChooseFile(true,f=>AddFiles(f,null)),true));rail.Children.Add(drawKey=Tap("\uE76D","Draw","Draw by hand",()=>Draw_(!drawing),true));Button back=null!;back=Tap("\uE771","Background","Change the background",()=>BackTray(At(back)),true);rail.Children.Add(back);rail.Children.Add(Tap("\uE790","Looks","Try looks on your own words",Looks,true));Button here=null!;here=Tap("\uE70F","Slide","Name, notes and transition",()=>SlideTray(At(here)),true);rail.Children.Add(here);
    // How far a change reaches, and leaving.
    reachPick=new ListBox{Style=(Style)m.Resources["Segments"],ItemsSource=new[]{T("This slide"),T("This section"),T("Whole song")},SelectedIndex=0,Margin=new Thickness(0,0,12,0),VerticalAlignment=VerticalAlignment.Center,ToolTip=T("How far a change of look reaches. Words only ever change on their own slide.")};AutomationProperties.SetName(reachPick,"How far a change reaches");reachPick.SelectionChanged+=(_,_)=>{if(reachPick.SelectedIndex<0)return;reach=(WallReach)reachPick.SelectedIndex;Edges();if(IsLoaded)Dispatcher.BeginInvoke(()=>{Focus();});};tools.Children.Add(reachPick);
    var classic=m.Mini("Classic editor",()=>{var (song,at)=(opened.Id,cue);Save();if(m.activeEditorMode==null)m.ChooseEditor(true,song,at);},"Save and open the classic editor");classic.Margin=new Thickness(0,0,6,0);classic.Content=T("Classic editor");tools.Children.Add(classic);var cancel=m.Mini("Cancel",Cancel);cancel.Margin=new Thickness(0,0,6,0);tools.Children.Add(cancel);var ok=Primary(m.Mini("Save & return to Show",Save));ok.Margin=new Thickness(0);tools.Children.Add(ok);
    // Along the bottom: play the edits back, ask in words, see the whole wall.
-   var foot=new Grid{Height=46};foot.ColumnDefinitions.Add(new(){Width=new GridLength(290)});foot.ColumnDefinitions.Add(new());foot.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+   var foot=new Grid{Height=50,Margin=new Thickness(5,0,4,0)};foot.ColumnDefinitions.Add(new(){Width=new GridLength(290)});foot.ColumnDefinitions.Add(new());foot.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
    var rewind=new DockPanel{Margin=new Thickness(8,0,10,0)};var undo=Tap("\uE7A7",null,"Undo (Ctrl+Z)",()=>Rewind(step-1));var redo=Tap("\uE7A6",null,"Redo (Ctrl+Y)",()=>Rewind(step+1));DockPanel.SetDock(redo,Dock.Right);rewind.Children.Add(undo);rewind.Children.Add(redo);
-   ribbon=Ui.Named(new Slider{Minimum=0,Maximum=0,IsMoveToPointEnabled=true,SmallChange=1,LargeChange=1,Focusable=true},"Rewind","Pull to play your edits back and forth");ribbon.Style=(Style)m.Resources["BareSlider"];ribbonSays=Ui.Words("",11,Ui.Soft);VisualEditor.TextTip(ribbonSays);ribbonSays.HorizontalAlignment=HorizontalAlignment.Center;var trackBox=new Grid{VerticalAlignment=VerticalAlignment.Center};trackBox.RowDefinitions.Add(new());trackBox.RowDefinitions.Add(new());historyTrack=new Grid();historyTrack.Children.Add(new Border{Height=4,CornerRadius=new CornerRadius(2),Background=Ui.Edge,Margin=new Thickness(6,0,6,0),VerticalAlignment=VerticalAlignment.Center});historyTrack.Children.Add(ribbon);trackBox.Children.Add(historyTrack);SetRow(ribbonSays,1);trackBox.Children.Add(ribbonSays);rewind.Children.Add(trackBox);foot.Children.Add(rewind);
+   ribbon=Ui.Named(new Slider{Minimum=0,Maximum=0,IsMoveToPointEnabled=true,SmallChange=1,LargeChange=1,Focusable=true},"Rewind","Pull to play your edits back and forth");ribbon.Style=(Style)m.Resources["BareSlider"];ribbonSays=Ui.Words("",12,Ui.Soft);VisualEditor.TextTip(ribbonSays);ribbonSays.HorizontalAlignment=HorizontalAlignment.Center;var trackBox=new Grid{VerticalAlignment=VerticalAlignment.Center};trackBox.RowDefinitions.Add(new());trackBox.RowDefinitions.Add(new());historyTrack=new Grid();historyTrack.Children.Add(new Border{Height=4,CornerRadius=new CornerRadius(2),Background=Ui.Edge,Margin=new Thickness(6,0,6,0),VerticalAlignment=VerticalAlignment.Center});historyTrack.Children.Add(ribbon);trackBox.Children.Add(historyTrack);SetRow(ribbonSays,1);trackBox.Children.Add(ribbonSays);rewind.Children.Add(trackBox);foot.Children.Add(rewind);
    ribbon.PreviewMouseLeftButtonDown+=(_,_)=>{Do(()=>{EndWords();Settle();});ribbonHeld=true;};ribbon.PreviewMouseLeftButtonUp+=(_,_)=>{if(!ribbonHeld)return;ribbonHeld=false;Do(()=>Land(ribbon.Value));};ribbon.LostMouseCapture+=(_,_)=>{if(ribbonHeld){ribbonHeld=false;Do(()=>Land(ribbon.Value));}};ribbon.ValueChanged+=(_,_)=>{if(ribbonBusy)return;if(ribbonHeld)Peek(ribbon.Value);else Do(()=>Land(ribbon.Value));};
    // Keep command text and feedback in separate columns, clear of the artwork and slide names.
    tell=Ui.Named(new TextBox{MinHeight=30,FontSize=13,Padding=new Thickness(10,4,8,4),VerticalAlignment=VerticalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center},"Say what to change","Say what to change, like: make the chorus yellow and bigger");
@@ -38,15 +40,13 @@ public partial class MainWindow{
    said=Ui.Words("",12,Ui.Text);said.Visibility=Visibility.Collapsed;
    var feedback=new Grid{Margin=new Thickness(10,0,0,0)};SetColumn(feedback,1);ask.Children.Add(feedback);
    foreach(var label in new[]{tellSays,said}){
-    label.TextWrapping=TextWrapping.Wrap;label.MaxHeight=36;AutomationProperties.SetLiveSetting(label,AutomationLiveSetting.Polite);
+    label.TextWrapping=TextWrapping.Wrap;label.MaxHeight=36;LiveRegions.Region(label);
     feedback.Children.Add(label);
    }
    ask.SizeChanged+=(_,_)=>feedback.MaxWidth=Math.Max(100,ask.ActualWidth*.48);
    SetColumn(ask,1);foot.Children.Add(ask);
    tell.GotKeyboardFocus+=(_,_)=>Do(()=>{EndWords();Settle();CloseFloat();});tell.TextChanged+=(_,_)=>{Tell_("");hint.Visibility=tell.Text==""?Visibility.Visible:Visibility.Collapsed;Do(()=>Hear(tell.Text));};tell.PreviewKeyDown+=(_,e)=>{if(e.Key!=Key_Enter)return;Do(Obey);e.Handled=true;};tell.LostKeyboardFocus+=(_,_)=>{if(tell.Text!=""){tell.Text="";}};
-   wallKey=Tap("\uE80A","Whole wall","See every slide (Esc)",()=>{if(wholeWall)Open(cue);else WholeWall();});wallKey.Margin=new Thickness(10,0,8,0);SetColumn(wallKey,2);foot.Children.Add(wallKey);var footBox=new Border{Child=foot,Background=Ui.Glass,BorderBrush=Ui.Rim,BorderThickness=new Thickness(0,1,0,0)};SetColumn(footBox,1);SetRow(footBox,2);Children.Add(footBox);
-   // On a short window the rail closes up so every tool stays in sight.
-   railBox.SizeChanged+=(_,_)=>{double each=railBox.ActualHeight/rail.Children.Count;foreach(var b in rail.Children.OfType<Button>())b.Padding=each<54?new Thickness(2,Math.Max(1,(each-38)/2),2,Math.Max(1,(each-40)/2)):new Thickness(2,8,2,7);};
+   wallKey=Tap("\uE80A","Whole wall","See every slide (Esc)",()=>{if(wholeWall)Open(cue);else WholeWall();});wallKey.Margin=new Thickness(10,0,8,0);SetColumn(wallKey,2);foot.Children.Add(wallKey);var footBox=new Border{Child=foot,Background=Ui.Ground,BorderBrush=Ui.Line,BorderThickness=new Thickness(0,1,0,0)};SetColumnSpan(footBox,2);SetRow(footBox,2);Children.Add(footBox);
   }
   const Key Key_Enter=Key.Enter;
   Point At(FrameworkElement e)=>e.TranslatePoint(new Point(e.ActualWidth+190,e.ActualHeight/2),view);
@@ -57,18 +57,20 @@ public partial class MainWindow{
   void Bar_(){
    var e=Near&&hold is Hold.None or Hold.Move&&!drawing?Near?Picked:null:null;if(e==null){if(bar_!=null)afloat.Children.Remove(bar_);bar_=null;barFor=null;return;}
    string kind=$"{e.Type} {e.Color} {e.Bold} {e.Italic} {e.Locked}";if(bar_==null||barFor!=e.Id||barKind!=kind){
-    if(bar_!=null)afloat.Children.Remove(bar_);var row=new StackPanel{Orientation=Orientation.Horizontal};bar_=new Border{Child=row,Background=Ui.Lift,BorderBrush=Ui.Edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(3)};bar_.MouseLeftButtonDown+=(_,x)=>x.Handled=true;afloat.Children.Add(bar_);barFor=e.Id;barKind=kind;bool text=e.Type==ShapeType.Text;
+    if(bar_!=null)afloat.Children.Remove(bar_);var row=new StackPanel{Orientation=Orientation.Horizontal};bar_=new Border{Child=row,Background=Ui.Panel,CornerRadius=new CornerRadius(18),Padding=new Thickness(4)};bar_.MouseLeftButtonDown+=(_,x)=>x.Handled=true;afloat.Children.Add(bar_);barFor=e.Id;barKind=kind;bool text=e.Type==ShapeType.Text;
     if(e.Locked)row.Children.Add(Tap("\uE785","Unlock","Unlock",()=>Lock_(false)));else{
      if(text){row.Children.Add(Tap("",  "A−","Smaller words",()=>{Resize_(s=>s/1.1);Settle();}));row.Children.Add(Tap("","A+","Bigger words",()=>{Resize_(s=>s*1.1);Settle();}));}
      if(e.Type is not(ShapeType.Image or ShapeType.Video or ShapeType.Web)){Button color=null!;color=Tap("",null,"Color",()=>ColorTray(Beside()));color.Content=new Border{Width=18,Height=18,CornerRadius=new CornerRadius(9),Background=VisualEditor.Ink(e.Color),BorderBrush=Brushes.White,BorderThickness=new Thickness(1.5)};row.Children.Add(color);}
      if(text){var bold=Tap("","B","Bold (Ctrl+B)",()=>Flip("Bold"));((TextBlock)((StackPanel)bold.Content).Children[0]).FontWeight=FontWeights.Bold;if(e.Bold)bold.Background=Ui.Blue;row.Children.Add(bold);var it=Tap("","I","Italic (Ctrl+I)",()=>Flip("Italic"));((TextBlock)((StackPanel)it.Content).Children[0]).FontStyle=FontStyles.Italic;if(e.Italic)it.Background=Ui.Blue;row.Children.Add(it);row.Children.Add(Tap("\uE8D2",null,"Font",()=>FontTray(Beside())));}
-     row.Children.Add(Tap("\uE74D",null,"Remove (Delete)",Delete));var all=Tap("\uE90F","Tools","Every tool (right-click)",()=>RingAt(Beside(),e.Id));all.Background=Ui.Blue;row.Children.Add(all);}
+     row.Children.Add(Tap("\uE74D",null,"Remove (Delete)",Delete));var all=Tap("\uE90F","Tools","Every tool (right-click)",()=>RingAt(Beside(),e.Id));all.Background=Ui.Control;row.Children.Add(all);}
    }
    PlaceBar();
   }
   Point Beside(){if(Picked is not Element e)return new(view.ActualWidth/2,view.ActualHeight/2);var q=Screen(Current.At+new Vector(e.X+e.W/2,e.Y+e.H/2));return new(q.X,q.Y);}
   void PlaceBar(){
-   if(bar_==null||Picked is not Element e)return;bar_.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));var size=bar_.DesiredSize;var pts=new[]{(-1,-1),(1,-1),(1,1),(-1,1)}.Select(k=>Screen(Current.At+(Vector)Knob(e,k.Item1,k.Item2))).ToArray();double top=pts.Min(p=>p.Y),bottom=pts.Max(p=>p.Y),x=pts.Average(p=>p.X)-size.Width/2;
+   if(bar_==null||Picked is not Element e)return;bar_.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));var size=bar_.DesiredSize;
+   if(fitted){Canvas.SetLeft(bar_,Math.Max(0,(view.ActualWidth-size.Width)/2));Canvas.SetTop(bar_,5);return;}
+   var pts=new[]{(-1,-1),(1,-1),(1,1),(-1,1)}.Select(k=>Screen(Current.At+(Vector)Knob(e,k.Item1,k.Item2))).ToArray();double top=pts.Min(p=>p.Y),bottom=pts.Max(p=>p.Y),x=pts.Average(p=>p.X)-size.Width/2;
    double y=top-size.Height-(words==null?48:10);if(y<6)y=bottom+14+size.Height<view.ActualHeight-40?bottom+14:6;Canvas.SetLeft(bar_,Math.Clamp(x,6,Math.Max(6,view.ActualWidth-size.Width-6)));Canvas.SetTop(bar_,y);
   }
   // ---- The ring --------------------------------------------------------------------------------
@@ -99,10 +101,14 @@ public partial class MainWindow{
   internal void RingAt(Point p,Guid? on=null){
    bool letters=Letters_;if(!letters)EndWords();Settle();CloseFloat();if(drawing)Draw_(false);var w=World(p);if(on==null&&!letters){if(CardAt(w) is Card c&&c.Id!=cue)Choose(c.Id);pick=Near&&CardAt(w)==Current?Under_(w-(Vector)Current.At)?.Id:null;Refresh();}
    var e=Picked;if(e?.Locked==true){Bar_();Tell_("This is locked. Press Unlock to change it.");return;}var petals=Petals(e);if(letters)petals=petals.Where(x=>x.Name is "Size" or "Color" or "Font" or "Style").ToArray();
-   const double far=116,half=33;double edge=far+half+8;var mid=new Point(Math.Clamp(p.X,edge,Math.Max(edge,view.ActualWidth-edge)),Math.Clamp(p.Y,edge,Math.Max(edge,view.ActualHeight-edge)));ringAt=mid;petals=letters?petals:Petals(e);ring=new Canvas();afloat.Children.Add(ring);if(bar_!=null)bar_.Visibility=Visibility.Hidden;
+   const double far=116,half=33;
+   // The compact taskbar and inspector leave less room than the full ring.
+   double fit=Math.Clamp(Math.Min(view.ActualWidth,view.ActualHeight)/(2*(far+half+8)),.1,1);
+   double edge=(far+half+8)*fit;
+   var mid=new Point(Math.Clamp(p.X,edge,Math.Max(edge,view.ActualWidth-edge)),Math.Clamp(p.Y,edge,Math.Max(edge,view.ActualHeight-edge)));ringAt=mid;petals=letters?petals:Petals(e);ring=new Canvas{RenderTransform=new ScaleTransform(fit,fit,mid.X,mid.Y)};afloat.Children.Add(ring);if(bar_!=null)bar_.Visibility=Visibility.Hidden;
    var disc=new Border{Width=112,Height=112,CornerRadius=new CornerRadius(56),Background=Ui.House,BorderBrush=Ui.Edge,BorderThickness=new Thickness(1)};var name=Ui.Words(e==null?"Add":e.Type==ShapeType.Text?letters?"These letters":"Words":e.Type is ShapeType.Image?"Picture":e.Type==ShapeType.Video?"Video":"Shape",13,null,true);name.HorizontalAlignment=HorizontalAlignment.Center;name.MaxWidth=98;name.TextWrapping=TextWrapping.Wrap;name.TextAlignment=TextAlignment.Center;var value=Ui.Words("",11,Ui.Soft);value.Visibility=Visibility.Collapsed;value.HorizontalAlignment=HorizontalAlignment.Center;value.TextAlignment=TextAlignment.Center;value.MaxWidth=98;value.Margin=new Thickness(0,3,0,0);disc.Child=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={name,value}};Canvas.SetLeft(disc,mid.X-56);Canvas.SetTop(disc,mid.Y-56);disc.MouseLeftButtonDown+=(_,x)=>{CloseFloat();x.Handled=true;};ring.Children.Add(disc);
    for(int i=0;i<petals.Length;i++){
-    var petal=petals[i];double a=-Math.PI/2+i*2*Math.PI/petals.Length;var t=Ui.Words(petal.Name,10.5);t.MaxWidth=60;t.HorizontalAlignment=HorizontalAlignment.Center;t.Margin=new Thickness(0,4,0,0);var b=Ui.Named(new Button{Template=round,Width=half*2,Height=half*2,Focusable=!letters,Background=Ui.Lift,BorderBrush=Ui.Edge,Content=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={Ui.Glyph(petal.Glyph,17),t}}},petal.Name,petal.Pull==null?null:"Press for choices, or pull to change it");
+    var petal=petals[i];double a=-Math.PI/2+i*2*Math.PI/petals.Length;var t=Ui.Words(petal.Name=="Background"?"Backdrop":petal.Name,11.5);t.MaxWidth=62;t.HorizontalAlignment=HorizontalAlignment.Center;t.Margin=new Thickness(0,4,0,0);var b=Ui.Named(new Button{Template=round,Width=half*2,Height=half*2,Margin=new Thickness(0),Focusable=!letters,Background=Ui.Lift,BorderBrush=Ui.Edge,Content=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={Ui.Glyph(petal.Glyph,17),t}}},petal.Name,petal.Pull==null?null:"Press for choices, or pull to change it");
     double x=mid.X+Math.Cos(a)*far-half,y=mid.Y+Math.Sin(a)*far-half;Canvas.SetLeft(b,x);Canvas.SetTop(b,y);ring.Children.Add(b);
     void show(){name.Text=T(petal.Name);value.Text=petal.Says!=null&&Picked is Element now?petal.Says(now):"";value.Visibility=value.Text.Length==0?Visibility.Collapsed:Visibility.Visible;}b.GotKeyboardFocus+=(_,_)=>show();b.MouseEnter+=(_,_)=>{b.Background=Ui.Edge;show();};b.MouseLeave+=(_,_)=>{if(!b.IsMouseCaptured)b.Background=Ui.Lift;};Point start=default;bool pulled=false;
     b.PreviewMouseLeftButtonDown+=(_,q)=>{start=q.GetPosition(view);pulled=false;b.CaptureMouse();q.Handled=true;};b.PreviewMouseMove+=(_,q)=>{if(!b.IsMouseCaptured||petal.Pull==null||letters)return;var by=q.GetPosition(view)-start;if(!pulled&&by.Length<5)return;pulled=true;b.Background=Ui.Blue;Do(()=>PullPetal(petal.Name,by));show();};
@@ -111,14 +117,12 @@ public partial class MainWindow{
   }
   internal void PullPetal(string name,Vector by){if(Picked is not Element e||Petals(e).FirstOrDefault(p=>p.Name==name)?.Pull is not { } pull)return;Shape(x=>pull(x,by),name);}
   /// <summary>Closes whatever floats over the wall, and keeps the change it was showing.</summary>
-  internal void CloseFloat(){if(ring!=null)afloat.Children.Remove(ring);ring=null;if(tray!=null){afloat.Children.Remove(tray);tray=null;if(looks==null)Do(Settle);}if(bar_!=null)bar_.Visibility=Visibility.Visible;}
+  internal void CloseFloat(){if(ring!=null)afloat.Children.Remove(ring);ring=null;if(tray!=null){inspection.Content=null;tray=null;if(looks==null)Do(Settle);}if(bar_!=null)bar_.Visibility=Visibility.Visible;}
   // ---- Trays -------------------------------------------------------------------------------------
   void Tray(string title,Point at,params UIElement[] parts){
-   if(!Letters_)EndWords();Settle();CloseFloat();var p=new StackPanel{MinWidth=236};var head=new DockPanel{Margin=new Thickness(0,0,0,8)};var x=Tap("\uE711",null,"Close",CloseFloat);x.Padding=new Thickness(5,2,5,2);DockPanel.SetDock(x,Dock.Right);head.Children.Add(x);head.Children.Add(Ui.Words(title,13,null,true));p.Children.Add(head);foreach(var u in parts)p.Children.Add(u);
+   if(!Letters_)EndWords();Settle();CloseFloat();var p=new StackPanel{MinWidth=236};var head=new DockPanel{Margin=new Thickness(0,0,0,12)};var x=Tap("\uE711",null,"Close",CloseFloat);x.Padding=new Thickness(5,2,5,2);DockPanel.SetDock(x,Dock.Right);head.Children.Add(x);head.Children.Add(Ui.Words(title,18,null,true));p.Children.Add(head);foreach(var u in parts)p.Children.Add(u);
    var contents=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
-   tray=new Border{Child=contents,MaxWidth=Math.Min(400,Math.Max(260,view.ActualWidth-16)),Background=Ui.Lift,BorderBrush=Ui.Edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(12,9,12,12)};tray.MouseLeftButtonDown+=(_,e)=>e.Handled=true;tray.MouseRightButtonUp+=(_,e)=>e.Handled=true;tray.MouseWheel+=(_,e)=>e.Handled=true;afloat.Children.Add(tray);tray.Measure(new Size(400,Math.Max(100,view.ActualHeight-16)));tray.MaxHeight=Math.Max(120,view.ActualHeight-16);var s=tray.DesiredSize;
-   // Beside the slide when there is room, so the change can be seen while it is made.
-   double left=at.X-s.Width/2;if(Near&&Picked!=null){var r=Screen(Current.At+new Vector(SW,0)).X;left=view.ActualWidth-s.Width-10;if(r+s.Width+16<view.ActualWidth)left=r+10;}Canvas.SetLeft(tray,Math.Clamp(left,8,Math.Max(8,view.ActualWidth-s.Width-8)));Canvas.SetTop(tray,Math.Clamp(at.Y-s.Height/2,8,Math.Max(8,view.ActualHeight-s.Height-8)));
+   MountInspector(contents);
   }
   UIElement Slide_(string name,double low,double high,Func<Element,double> now,Func<Element,double,Element> set,Func<double,string> says){
    var e=Picked??throw new InvalidOperationException("Choose something on the slide first.");var g=new Grid{Margin=new Thickness(0,0,0,8)};g.RowDefinitions.Add(new());g.RowDefinitions.Add(new());var top=new DockPanel();var v=Ui.Words(says(now(e)),12,Ui.Soft);DockPanel.SetDock(v,Dock.Right);top.Children.Add(v);top.Children.Add(Ui.Words(name));g.Children.Add(top);var s=Ui.Named(new Slider{Minimum=low,Maximum=high,Value=now(e),Style=(Style)m.Resources["BareSlider"]},name);var track=new Border{Height=4,CornerRadius=new CornerRadius(2),Background=Ui.Edge,Margin=new Thickness(6,0,6,0),VerticalAlignment=VerticalAlignment.Center};SetRow(track,1);SetRow(s,1);g.Children.Add(track);g.Children.Add(s);
@@ -163,9 +167,9 @@ public partial class MainWindow{
   // ---- Looks ---------------------------------------------------------------------------------------
   internal void Looks(){
    if(looks!=null){CloseLooks();return;}EndWords();Settle();CloseFloat();var strip=new StackPanel{Orientation=Orientation.Horizontal};var all=ThemeCatalog.All.Select(x=>x.Look).Concat(m.doc.Themes??[]).ToArray();var scene=SceneNow;
-   foreach(var look in all){var face=new Surface{Width=192,Height=108};face.Behind=look.ApplyBackground?null:Current.Back;try{face.Preview(ThemeLayouts.Apply(scene,look).Seen());}catch(InvalidOperationException){continue;}var name=Ui.Words(look.Name,11);name.HorizontalAlignment=HorizontalAlignment.Center;name.MaxWidth=190;name.Margin=new Thickness(0,4,0,0);var b=Ui.Named(new Button{Focusable=true,Padding=new Thickness(3),Margin=new Thickness(3,0,3,0),Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Content=new StackPanel{Children={face,name}}},look.Name);
+   foreach(var look in all){var face=new Surface{Width=192,Height=108};face.Behind=look.ApplyBackground?null:Current.Back;try{face.Preview(ThemeLayouts.Apply(scene,look).Seen());}catch(InvalidOperationException){continue;}var name=Ui.Words(look.Name,13,Ui.Text,true);name.HorizontalAlignment=HorizontalAlignment.Left;name.MaxWidth=190;name.Margin=new Thickness(0,4,0,0);var b=Ui.Named(new Button{Focusable=true,Padding=new Thickness(3),Margin=new Thickness(3,0,3,0),Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Content=new StackPanel{Children={face,name}}},look.Name);
     b.MouseEnter+=(_,_)=>Do(()=>TryLook(look));b.MouseLeave+=(_,_)=>Drop_();b.Click+=(_,_)=>Do(()=>{TryLook(look);Settle();Tell_("Look applied. Ctrl+Z takes it off.");});strip.Children.Add(b);}
-   var scroll=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};scroll.PreviewMouseWheel+=(_,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};var x=Tap("\uE711",null,"Close",CloseLooks);DockPanel.SetDock(x,Dock.Right);x.VerticalAlignment=VerticalAlignment.Top;looks=new Border{Child=new DockPanel{Children={x,scroll}},Background=Ui.Glass,BorderBrush=Ui.Rim,BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(6,8,6,6)};SetColumn(looks,1);SetRow(looks,1);Children.Add(looks);WallHelp("Point at a look to try it. Click to keep it. Choose above how many slides it reaches.");
+   var scroll=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};scroll.PreviewMouseWheel+=(_,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};var x=Tap("\uE711",null,"Close",CloseLooks);DockPanel.SetDock(x,Dock.Right);x.VerticalAlignment=VerticalAlignment.Top;looks=new Border{Child=new DockPanel{Children={x,scroll}},Background=Ui.Ground,Padding=new Thickness(10,8,6,6)};SetColumn(looks,1);SetRow(looks,1);Children.Add(looks);WallHelp("Point at a look to try it. Click to keep it. Choose above how many slides it reaches.");
   }
   void TryLook(Theme look){pending=null;Cues(WallEdits.Within(Song,cue,reach),c=>c with{Visual=ThemeLayouts.Apply(c.Visual,look)},look.Name);}
   void CloseLooks(){if(looks==null)return;Children.Remove(looks);looks=null;Drop_();WallHelp("Click words to change them. Right-click anywhere for tools.");}

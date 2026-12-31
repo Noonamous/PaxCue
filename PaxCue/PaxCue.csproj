@@ -1,12 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\WindowsRuntime.props" />
 
   <ItemGroup>
-    <Resource Include="Brand\PaxCue-white.png;Brand\PaxCue-white.ico" />
+    <ProjectReference Include="Classic\PaxCue.Classic.csproj" Aliases="classic" />
+    <Resource Include="Brand\Classic-preview.png;Brand\Pax-preview.png;Brand\Dove.png;Brand\PaxCue-white.png;Brand\PaxCue-white.ico" />
     <ProjectReference Include="..\Studio.Core\Studio.Core.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StartupObject>PresenterStudio.ThemeEntry</StartupObject>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Classic\**</DefaultItemExcludes>
     <UseAppHost>false</UseAppHost>
     <RootNamespace>PresenterStudio</RootNamespace>
     <AssemblyTitle>PaxCue</AssemblyTitle>
@@ -19,6 +23,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings><UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
+    <InformationalVersion>0.2.2-review.5</InformationalVersion>
   </PropertyGroup>
 
 </Project>

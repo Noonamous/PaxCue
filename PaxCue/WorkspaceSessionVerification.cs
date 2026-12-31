@@ -1,8 +1,31 @@
 using System.IO;
+using System.Threading;
 using System.Windows;
 using Studio.Core;
 namespace PresenterStudio;
 public partial class MainWindow{
+ // Takes no pictures. It only makes the desk behave as during a recording.
+ sealed class IdleRecorder:IProgramRecorder{public int Frames=>0;public void AddFrame(byte[] bgr){}public void Finish(){}public void Dispose(){}}
+ // Ctrl+S during a recording, with a disk that does not answer until the window's thread has shown that it goes on.
+ void VerifySaveDuringRecording(){
+  if(recorder!=null||liveStream!=null||savedWorkspace is not {} start)throw new InvalidOperationException("The save check needs an idle desk and a saved workspace");
+  var real=writeWorkspace;var live=engine.State;using var disk=new ManualResetEventSlim();bool wentOn=false,refused=false,still=false,onWindow=true;
+  try{
+   recorder=new IdleRecorder();Rebase(doc with{Name="Saved while recording"});
+   writeWorkspace=(path,show,hash)=>{onWindow=Dispatcher.CheckAccess();disk.Wait(TimeSpan.FromSeconds(20));return real(path,show,hash);};
+   Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
+    if(disk.IsSet||!savingWorkspace)return; // The save held this thread up. The check has failed by now.
+    wentOn=true;
+    try{refused=!SaveWorkspace(false)&&!ConfirmLeave()&&!ConfirmLeave(closing:true);SaveBeside(()=>true);still=savingWorkspace;Rebase(doc with{Name="Edited during the save"});}finally{disk.Set();}
+   }));
+   bool saved=SaveWorkspace(false);var file=WorkspaceFiles.Open(start.Path);
+   if(!saved||!wentOn||!refused||!still||onWindow||savingWorkspace||file.Document.Name!="Saved while recording"||savedWorkspace?.Hash!=file.Hash||doc.Name!="Edited during the save"||!documentDirty||engine.State!=live)
+    throw new InvalidOperationException($"Saving during a recording: saved {saved}, window went on {wentOn}, second save and close refused {refused}, still protected after another write {still}, on the window's thread {onWindow}, later edit kept {documentDirty}");
+   writeWorkspace=(_,_,_)=>throw new IOException("Synthetic full disk");
+   if(SaveWorkspace(false)||savingWorkspace||!documentDirty||savedWorkspace?.Hash!=file.Hash||WorkspaceFiles.Hash(start.Path)!=file.Hash)throw new InvalidOperationException("A failed save during a recording did not keep the draft and the file");
+  }finally{disk.Set();recorder=null;writeWorkspace=real;}
+  if(!SaveWorkspace(false)||documentDirty||WorkspaceFiles.Open(start.Path).Document.Name!="Edited during the save")throw new InvalidOperationException("The next save did not keep the later edit");
+ }
  string VerifyWorkspaceSession(){
   var previous=doc;var previousPlaylist=playlist;var oldPrefs=sessionPrefs;var priorSaved=savedWorkspace;var priorClean=cleanDocument;var live=engine.State;
   var previousPerson=person;var previousNewFile=requireNewWorkspaceFile;
@@ -31,9 +54,10 @@ public partial class MainWindow{
    }finally{if(File.Exists(media))File.Delete(media);if(!Directory.EnumerateFileSystemEntries(source).Any())Directory.Delete(source);}
    var changed=WorkspaceFiles.Save(saved.Path,doc,saved.Hash);AdoptSaved(changed);
    if(documentDirty||doc.Name!="Draft edit"||engine.State!=live)throw new InvalidOperationException("Actual workspace save/reopen failed");
+   VerifySaveDuringRecording();
    LoadDetached(empty,empty.Playlists[0].Id,requireNewFile:true);
    if(savedWorkspace!=null||!requireNewWorkspaceFile||!documentDirty||engine.State!=live)throw new InvalidOperationException("Detached recovery/package must not silently target previous save");
-   return "workspace save/conflict checks, staged plan close and replace guards, cancellation, run-only saves, recent preferences and detached recovery isolation verified";
+   return "workspace save/conflict checks, saving beside a recording, staged plan close and replace guards, cancellation, run-only saves, recent preferences and detached recovery isolation verified";
   }finally{
    if(activeEditorMode!=null)CloseMode();person=previousPerson;requireNewWorkspaceFile=previousNewFile;sessionPrefs=oldPrefs;savedWorkspace=priorSaved;cleanDocument=priorClean;LoadWorkspace(previous,previousPlaylist);RefreshDocumentTitle();if(File.Exists(path))File.Delete(path);
   }

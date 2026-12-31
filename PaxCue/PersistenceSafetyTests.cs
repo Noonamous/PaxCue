@@ -6,7 +6,7 @@ public static class PersistenceSafetyTests{
   string folder=Path.Combine(Path.GetTempPath(),"PresenterSave-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(folder);
   var path=Path.Combine(folder,"Source.presenter.json");var copy=Path.Combine(folder,"Separate.presenter.json");
-  var big=Path.Combine(folder,"Large.presenter.json");
+  var big=Path.Combine(folder,"Large.presenter.json");var drafts=Path.Combine(folder,"Drafts");
   try{
    var doc=Workspace.Demo();var original=WorkspaceFiles.Save(path,doc,null);
    var changed=WorkspaceFiles.Save(path,doc with{Name="Another writer"},original.Hash);
@@ -23,17 +23,29 @@ public static class PersistenceSafetyTests{
     finally{File.SetAttributes(path,FileAttributes.Normal);}
     need(blocked&&WorkspaceFiles.Hash(path)==changed.Hash&&!Directory.EnumerateFiles(folder,"*.writing").Any(),"read-only save failure leaves original bytes and no temporary file");
    }
-   // 1,000 long synthetic slide bodies fit under the workspace limit when
-   // compact. The old indented writer produced more than 20 MB and failed.
-   string words=new('x',18_600);
-   var slides=Enumerable.Range(0,1000).Select(i=>new Cue(Guid.NewGuid(),"Item "+i,Scene.Text(words),[])).ToArray();
-   var show=doc with{Library=[new Presentation(Guid.NewGuid(),"Large fixture",slides,[],[])],Playlists=[new(Guid.NewGuid(),"Service",[])],Macros=[]};
+   // The largest library the model accepts, with twelve ordinary slides a song, has to
+   // save, reopen and reach a recovery checkpoint. It used to stop at 20 MB.
+   var library=Enumerable.Range(1,3000).Select(n=>{
+    var cues=Enumerable.Range(1,12).Select(i=>new Cue(Guid.NewGuid(),"Slide "+i,Scene.Text($"invented river line {i}\nanother fictional phrase for item {n}"),[])).ToArray();
+    return new Presentation(Guid.NewGuid(),"Library item "+n,cues,[new(Guid.NewGuid(),"Verse","#3972BD",cues.Select(c=>c.Id).ToArray())],[]);
+   }).ToArray();
+   var show=doc with{Library=library,Playlists=[new(Guid.NewGuid(),"Service",[])],Macros=[]};
    var large=WorkspaceFiles.Save(big,show,null);var reopened=WorkspaceFiles.Open(big);
-   need(new FileInfo(big).Length is >19_000_000 and <=20_000_000&&large.Hash==reopened.Hash&&reopened.Document.Library.Single().Cues[^1].Visual.Elements.Single().Value==words,"a compact near-limit show remains readable and complete after save");
-   var tooLarge=show with{Name=new string('z',1_000_000)};bool refused=false;
+   static string full(Workspace w)=>System.Text.Json.JsonSerializer.Serialize(w);
+   need(large.Hash==reopened.Hash&&full(reopened.Document)==full(show),"a 3,000-item library saves and reopens with every setting unchanged");
+   var held=new RecoveryStore(drafts);held.Checkpoint(show,new(Guid.NewGuid(),show.Playlists[0].Id));
+   need(held.Latest()?.Workspace.Library.Length==3000,"a 3,000-item library reaches a readable recovery checkpoint");
+   var tooLarge=show with{Name=new string('z',64_000_000)};bool refused=false;
    try{WorkspaceFiles.Save(big,tooLarge,large.Hash);}catch(InvalidDataException){refused=true;}
-   need(refused&&WorkspaceFiles.Hash(big)==large.Hash&&!Directory.EnumerateFiles(folder,"*.writing").Any(),"oversized replacement cannot truncate a valid near-limit show");
+   need(refused&&WorkspaceFiles.Hash(big)==large.Hash&&!Directory.EnumerateFiles(folder,"*.writing").Any(),"oversized replacement cannot truncate a valid large show");
+   // Settings that differ from their default, and null where the default is a value,
+   // must survive the compact form.
+   var rich=Workspace.Demo();var element=rich.Library[0].Cues[0].Visual.Elements[0] with{Color="#FFF",Size=63.5,Align="Left",Opacity=0,Bold=true,Font="Arial",Hidden=true,Rotation=-4,AnimationSeconds=2};
+   rich=rich with{Library=[rich.Library[0] with{Cues=[rich.Library[0].Cues[0] with{Visual=new Scene("Set",[element]),Notes="note",TransitionSeconds=0},..rich.Library[0].Cues[1..]]},..rich.Library[1..]]};
+   var compact=WorkspaceFiles.Encode(rich);var back=System.Text.Json.JsonSerializer.Deserialize<Workspace>(compact)!;
+   need(full(back)==full(rich)&&compact.Length<full(rich).Length*.6,"compact writing keeps every changed setting for the ordinary reader");
   }finally{
+   if(Directory.Exists(drafts))Directory.Delete(drafts,true);
    foreach(string target in new[]{path,copy,big})if(File.Exists(target))File.Delete(target);
    if(!Directory.EnumerateFileSystemEntries(folder).Any())Directory.Delete(folder);
   }

@@ -30,7 +30,11 @@ public partial class MainWindow{
   menu.Items.Add(Sub("Text animation",Motions.Names.Select(a=>(object)Item(a,()=>EditMany(slides,(p,ids)=>SlideEdits.Animate(p,ids,a,1),a+" set on "+what+".")))));
   menu.Items.Add(Sub("How words leave",Motions.Exits.Select(a=>(object)Item(a,()=>EditMany(slides,(p,ids)=>SlideEdits.Leave(p,ids,a,.6),a+" set on "+what+".")))));
   menu.Items.Add(Sub("Keep words moving",Motions.Loops.Select(a=>(object)Item(a,()=>EditMany(slides,(p,ids)=>SlideEdits.Repeat(p,ids,a,4),a+" set on "+what+".")))));
-  menu.Items.Add(Item("Show one line at a time",()=>EditMany(slides,(p,ids)=>SlideEdits.LineByLine(p,ids,true),"Next brings on one line at a time on "+what+".")));var paste=Item("Paste look",()=>EditMany(slides,(p,ids)=>SlideEdits.Style(p,ids,copiedLook!),"Look pasted on "+what+"."));paste.IsEnabled=copiedLook!=null;menu.Items.Add(paste);menu.Items.Add(new Separator());
+  menu.Items.Add(Item("Show one line at a time",()=>EditMany(slides,(p,ids)=>SlideEdits.LineByLine(p,ids,true),"Next brings on one line at a time on "+what+".")));var paste=Item("Paste look",()=>EditMany(slides,(p,ids)=>SlideEdits.Style(p,ids,copiedLook!),"Look pasted on "+what+"."));paste.IsEnabled=copiedLook!=null;
+#if !MAC
+  if(!paste.IsEnabled)paste.ToolTip=T("Copy a look from a slide first.");
+#endif
+  menu.Items.Add(paste);menu.Items.Add(new Separator());
   menu.Items.Add(Item("Remove "+what+"…",()=>RemoveSlides(slides),key:"Delete"));menu.Items.Add(Item("Let go of these slides",()=>ClearChosen(),key:"Esc"));
  }
  void RemoveSlides(Occurrence[] slides){

@@ -13,7 +13,7 @@ sealed partial class LivingMaker{
  readonly CheckBox freeze=new(){Content=Ui.T("Save as still"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,18,0)};
  readonly Slider moment=new(){Minimum=0,Maximum=64,Value=37,Width=142,SmallChange=.1,LargeChange=1,ToolTip=Ui.T("Choose the beat to keep as a still image")};
  readonly ComboBox sky=Choice(LightLooks.Skies,0);
- readonly TextBlock pathTitle=Ui.Words("",13,Ui.Text,true);
+ readonly TextBlock pathTitle=Ui.Words("",15,Ui.Text,true);
  readonly UniformGrid pathCards=new(){Columns=6};
  readonly List<Button> palettes=new();
  readonly WrapPanel quick=new();
@@ -39,7 +39,7 @@ sealed partial class LivingMaker{
    var line=new StackPanel{Orientation=Orientation.Horizontal};
    foreach(var color in new[]{p.Bottom,p.A,p.B})
     line.Children.Add(new Border{Width=11,Height=16,Margin=new Thickness(0,0,1,0),CornerRadius=new CornerRadius(2),Background=Ink(color)});
-   var t=Ui.Words(p.Name,11.5);t.Margin=new Thickness(6,0,0,0);line.Children.Add(t);
+   var t=Ui.Words(p.Name,12.5);t.Margin=new Thickness(6,0,0,0);line.Children.Add(t);
    button.Content=line;button.HorizontalContentAlignment=HorizontalAlignment.Left;
    button.Margin=new Thickness(2);button.Padding=new Thickness(6,5,4,5);grid.Children.Add(button);palettes.Add(button);
   }
@@ -57,9 +57,9 @@ sealed partial class LivingMaker{
   var header=new DockPanel();DockPanel.SetDock(header,Dock.Top);column.Children.Add(header);
   var add=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(add,Dock.Right);header.Children.Add(add);
   var plus=Key("+ Light path",()=>Add(LightLooks.Line(0,0,new()) with{Color=colors[color],Color2=colors[(color+1)%colors.Length]}),"Add a flowing set of lines");
-  plus.Background=Ui.Blue;plus.Foreground=Brushes.White;add.Children.Add(plus);
-  var dust=Key("+ Particles",()=>Add(LightLooks.Dust(colors[color])),"Add a field of floating points");dust.Margin=new Thickness(6,0,0,0);add.Children.Add(dust);
-  var badge=Ui.Words("DESIGN PREVIEW",11.5,Ui.Soft,true);badge.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(badge);
+  add.Children.Add(Ui.Round(plus));
+  var dust=Key("+ Particles",()=>Add(LightLooks.Dust(colors[color])),"Add a field of floating points");dust.Margin=new Thickness(6,0,0,0);add.Children.Add(Ui.Round(dust));
+  var badge=Ui.Words("Preview",17,Ui.Text,true);badge.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(badge);
   var strip=new StackPanel{Margin=new Thickness(0,8,0,0)};
   DockPanel.SetDock(strip,Dock.Bottom);column.Children.Add(strip);
   var caption=new DockPanel{Margin=new Thickness(0,0,0,5)};
@@ -80,7 +80,7 @@ sealed partial class LivingMaker{
     canvas.Children.Add(trail);
    }
    art.Children.Add(new Viewbox{Child=canvas,Height=38,StretchDirection=StretchDirection.DownOnly});
-   var text=Ui.Words(LightLooks.Paths[i],11.5);text.HorizontalAlignment=HorizontalAlignment.Center;art.Children.Add(text);
+   var text=Ui.Words(LightLooks.Paths[i],12);text.HorizontalAlignment=HorizontalAlignment.Center;art.Children.Add(text);
    b.Content=art;b.Padding=new Thickness(1,4,1,5);b.Margin=new Thickness(2);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;pathCards.Children.Add(b);
   }
   room.Margin=new Thickness(0,10,0,0);column.Children.Add(room);((Panel)Content).Children.Add(column);
@@ -96,11 +96,14 @@ sealed partial class LivingMaker{
   nodes.Content=Ui.T(sculpt?"Done editing":"Edit points");Ui.Named(nodes,sculpt?"Done editing":"Edit points");
   nodes.Background=sculpt?Ui.Blue:Ui.Control;
   for(int i=0;i<palettes.Count;i++){
-   var p=LightLooks.Palettes[i];palettes[i].BorderBrush=p.Top==Design.Top&&p.Bottom==Design.Bottom?Ui.Blue:Ui.Edge;
+   var p=LightLooks.Palettes[i];bool active=p.Top==Design.Top&&p.Bottom==Design.Bottom;
+   palettes[i].Background=active?Ui.Blue:Ui.Control;
+   palettes[i].BorderBrush=active?Ui.Sky:Ui.Clear;
+   AutomationProperties.SetItemStatus(palettes[i],active?Ui.T("Selected"):"");
   }
   for(int i=0;i<pathCards.Children.Count;i++){
    bool active=line&&Chosen!.Path==LightLooks.Routes[i];
-   var b=(Button)pathCards.Children[i];b.Background=active?Ink("#203B56"):Ui.Control;b.BorderBrush=active?Ink("#6BABDF"):Ui.Edge;
+   var b=(Button)pathCards.Children[i];b.Background=active?Ui.Blue:Ui.Control;b.BorderBrush=active?Ui.Sky:Ui.Clear;
    AutomationProperties.SetItemStatus(b,active?"Selected":"");
   }
   pace.IsEnabled=!Design.Hold;

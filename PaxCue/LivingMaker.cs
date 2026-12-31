@@ -29,33 +29,38 @@ sealed partial class LivingMaker:Window{
  static SolidColorBrush Ink(string hex)=>Ui.C(hex);
  static Brush_? Named_(string n)=>First.Concat(More).Concat(Pushes).FirstOrDefault(b=>b.Name==n);
  internal LivingMaker(Window? owner,ResourceDictionary look,LivingDesign start,Scene sample,Occurrence? song=null,bool quiet=false){
-  this.quiet=quiet;this.song=song;Design=first=start;words=sample with{Background="#00000000",BackgroundEffect=null};Resources=look;Owner=owner;Title=Ui.T("Living backgrounds · Designer");Width=1400;Height=860;MinWidth=960;MinHeight=560;WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;Background=Ui.Ground;Foreground=Ui.Text;FontFamily=Ui.Face;FontSize=12;WindowFrame.Dress(this);
+  this.quiet=quiet;this.song=song;Design=first=start;words=sample with{Background="#00000000",BackgroundEffect=null};Resources=look;Owner=owner;Title=Ui.T("Living backgrounds · Designer");Width=1400;Height=860;MinWidth=960;MinHeight=560;WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;Background=Ui.Ground;Foreground=Ui.Text;FontFamily=Ui.Face;FontSize=13;WindowFrame.Dress(this);
   if(!quiet){Width=Math.Min(Width,SystemParameters.WorkArea.Width-40);Height=Math.Min(Height,SystemParameters.WorkArea.Height-40);}
   colors=start.Layers.Where(l=>!l.Pushing&&l.Picture==null).Select(l=>l.Color).Concat(["#FFD9A0","#F08A5D","#C9647A","#7A6BD6","#3FA7C9","#6FCF97"]).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToArray();
   var root=new DockPanel();Content=root;
   // Name, maker, undo and save.
-  var top=new DockPanel{Margin=new Thickness(14,10,14,10)};var bar=new Border{Background=Ui.Panel,BorderBrush=Ui.Line,BorderThickness=new Thickness(0,0,0,1),Child=top};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
-  var right=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(right,Dock.Right);top.Children.Add(right);right.Children.Add(Key("Cancel",Close));var save=Key("Save background",Save);save.Background=save.BorderBrush=Ui.Blue;save.Foreground=Brushes.White;save.FontWeight=FontWeights.SemiBold;save.Margin=new Thickness(6,0,0,0);right.Children.Add(save);
+  var top=new DockPanel{Margin=new Thickness(14,10,14,10)};var bar=new Border{Background=Ui.House,BorderBrush=Ui.Line,BorderThickness=new Thickness(0,0,0,1),Child=top};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
+  var right=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(right,Dock.Right);top.Children.Add(right);right.Children.Add(Key("Cancel",Close));var save=MainWindow.Primary(Key("Save background",Save));save.Padding=new Thickness(15,5,15,5);save.Margin=new Thickness(6,0,0,0);right.Children.Add(save);
   var left=new StackPanel{Orientation=Orientation.Horizontal};top.Children.Add(left);void field(string label,TextBox box,string value){var t=Ui.Words(label,12,Ui.Soft);t.Margin=new Thickness(0,0,7,0);left.Children.Add(t);Ui.Named(box,label);box.Text=value;box.Margin=new Thickness(0,0,16,0);left.Children.Add(box);}
   field("Name",name,start.Name);field("Made by",maker,start.MadeBy);undoKey=Glyph("\uE7A7","Undo (Ctrl+Z)",()=>Step(undo,redo));redoKey=Glyph("\uE7A6","Redo (Ctrl+Y)",()=>Step(redo,undo));left.Children.Add(undoKey);left.Children.Add(redoKey);
   // What to paint with.
-  var side=new StackPanel{Margin=new Thickness(14,0,10,14)};root.Children.Add(Side(side,Dock.Left,272,new Thickness(0,0,1,0)));
-  PalettePanel(side);side.Children.Add(Head("Paint with your hand"));side.Children.Add(Tiles(First));
+  var side=new StackPanel{Margin=new Thickness(14,0,10,14)};
+  var brushes=Side(side,Dock.Left,284,new Thickness(0,0,1,0));
+  root.Children.Add(brushes);
+  PalettePanel(side);side.Children.Add(Head("Brushes"));side.Children.Add(Tiles(First));
   var hands=new UniformGrid{Rows=1,Margin=new Thickness(-2,2,-2,0)};foreach(var (n,tip) in new[]{("Move","Drag something you painted to a new place"),("Rub out","Rub away part of the chosen layer"),("Pick color","Take a color from the picture")}){var b=tools[n]=Key(n,()=>Take(n),tip);b.Margin=new Thickness(2);b.Padding=new Thickness(4);b.Content=new TextBlock{Text=Ui.T(n),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};hands.Children.Add(b);}side.Children.Add(hands);
   side.Children.Add(Slid("Brush size",brush,()=>{}));side.Children.Add(Head("Your colors"));side.Children.Add(swatches);
-  var ways=new WrapPanel();ways.Children.Add(Key("From a photo…",PhotoAsked,"Use the colors of a picture you took"));Button match=null!;match=Key("That go together",()=>{var m=new ContextMenu{PlacementTarget=match,Placement=PlacementMode.Bottom};foreach(var w in LivingHarmony.Names){var i=new MenuItem{Header=Ui.T(w)};i.Click+=(_,_)=>Harmony(w);m.Items.Add(i);}m.IsOpen=true;},"Colors that sit well beside the chosen one");match.Margin=new Thickness(6,0,0,0);ways.Children.Add(match);side.Children.Add(ways);
+  var ways=new UniformGrid{Columns=2,Margin=new Thickness(-2,0,-2,0)};
+  var photoColors=Key("From a photo…",PhotoAsked,"Use the colors of a picture you took");
+  photoColors.Margin=new Thickness(2);photoColors.Padding=new Thickness(4,3,4,3);
+  ways.Children.Add(photoColors);Button match=null!;match=Key("That go together",()=>{var m=new ContextMenu{PlacementTarget=match,Placement=PlacementMode.Bottom};foreach(var w in LivingHarmony.Names){var i=new MenuItem{Header=Ui.T(w)};i.Click+=(_,_)=>Harmony(w);m.Items.Add(i);}m.IsOpen=true;},"Colors that sit well beside the chosen one");match.Content=Ui.T("Harmony");match.Margin=new Thickness(2);match.Padding=new Thickness(4,3,4,3);ways.Children.Add(match);side.Children.Add(ways);
   side.Children.Add(Head("Fill the whole screen"));side.Children.Add(Tiles(LivingLayer.Textures.Select(k=>new Brush_(k,k,k,"Sway")).ToArray(),true));var photo=Key("A photo of yours…",PictureAsked,"Put your own photo in, then paint wind or ripples to bring it to life");photo.Margin=new Thickness(0,4,0,0);side.Children.Add(photo);
   FrameworkElement ground(string label,Border chip,Func<string> now,Func<string,LivingDesign> set){var p=new StackPanel{Orientation=Orientation.Horizontal};p.Children.Add(chip);var t=Ui.Words(label);t.Margin=new Thickness(8,0,0,0);p.Children.Add(t);Button b=null!;b=Key("",()=>Pick(b,now(),c=>Change(set(c),label)),label+" color");b.Content=p;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(2);return b;}
-  side.Children.Add(Head("Behind it all"));var both=new UniformGrid{Columns=2,Margin=new Thickness(-2,0,-2,0)};side.Children.Add(both);both.Children.Add(ground("Top",topChip,()=>Design.Top,c=>Design with{Top=c}));both.Children.Add(ground("Bottom",bottomChip,()=>Design.Bottom,c=>Design with{Bottom=c}));
+  side.Children.Add(Head("Base colors"));var both=new UniformGrid{Columns=2,Margin=new Thickness(-2,0,-2,0)};side.Children.Add(both);both.Children.Add(ground("Top",topChip,()=>Design.Top,c=>Design with{Top=c}));both.Children.Add(ground("Bottom",bottomChip,()=>Design.Bottom,c=>Design with{Bottom=c}));
   // The deeper tools.
   var extra=new StackPanel();var opener=new Expander{Header=Ui.T("More brushes and tools"),Content=extra,IsExpanded=deep||quiet,Margin=new Thickness(0,14,0,0)};opener.Expanded+=(_,_)=>deep=true;opener.Collapsed+=(_,_)=>deep=false;side.Children.Add(opener);
   extra.Children.Add(Tiles(More));extra.Children.Add(Head("Set the picture moving"));extra.Children.Add(Tiles(Pushes));
   ruler=Choice(LivingGuide.Names,0);extra.Children.Add(Labelled("Draw as",ruler));mirror=Choice(MirrorNames,0);extra.Children.Add(Labelled("Mirrors",mirror));mirror.SelectionChanged+=(_,_)=>Lines();shape=Choice(LivingLayer.Shapes,2);shapeRow=Labelled("Shape to stamp",shape);extra.Children.Add(shapeRow);
   // What is in it.
-  var list=new StackPanel{Margin=new Thickness(14,0,10,14)};list.Children.Add(Head("Layers"));list.Children.Add(rows);list.Children.Add(chosen);
+  var list=new StackPanel{Margin=new Thickness(0,0,6,10)};list.Children.Add(chosen);
   var touch=new StackPanel();void last(string label,string tip,Func<LivingTouch,double> get,Func<LivingTouch,double,LivingTouch> set){var s=new Slider{Minimum=0,Maximum=1,Value=get(start.Touch??new())};touches.Add((s,get));var f=Slid(label,s,()=>{if(!filling)Try(()=>{var t=set(Design.Touch??new(),Math.Round(s.Value,3));Change(Design with{Touch=t==new LivingTouch()?null:t},label);});});f.ToolTip=Ui.T(tip);touch.Children.Add(f);}
   last("Soft light","Bright parts spill into what is around them",t=>t.Bloom,(t,v)=>t with{Bloom=v});last("Darker edges","Draws the eye to the middle",t=>t.Edges,(t,v)=>t with{Edges=v});last("Canvas","The weave of a real canvas",t=>t.Canvas,(t,v)=>t with{Canvas=v});last("Slow camera","The whole picture drifts and breathes",t=>t.Camera,(t,v)=>t with{Camera=v});
-  list.Children.Add(new Expander{Header=Ui.T("Finishing touches"),Content=touch,IsExpanded=start.Touch!=null,Margin=new Thickness(0,16,0,0)});root.Children.Add(Side(list,Dock.Right,284,new Thickness(1,0,0,0)));
+  list.Children.Add(new Expander{Header=Ui.T("Finishing touches"),Content=touch,IsExpanded=start.Touch!=null,Margin=new Thickness(0,16,0,0)});PlaceLayers(root,brushes,list);
   // The picture, and how it is being tried out.
   var footer=new StackPanel{Margin=new Thickness(16,8,16,10)};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
   var foot=new WrapPanel();footer.Children.Add(foot);
@@ -71,11 +76,25 @@ sealed partial class LivingMaker:Window{
   pace=new Slider{Minimum=40,Maximum=180,Value=usual>0?Math.Clamp(usual,40,180):LivingRecipe.UsualTempo,Width=144,VerticalAlignment=VerticalAlignment.Center};
   Ui.Named(pace,"Song speed");paceText=Ui.Words("",12);paceText.Margin=new Thickness(8,0,0,0);paceText.MinWidth=60;speed.Children.Add(pace);speed.Children.Add(paceText);pace.ValueChanged+=(_,_)=>Draw();
   said=Ui.Words("",12,Ui.Soft);said.Margin=new Thickness(0,2,0,0);said.MinHeight=17;VisualEditor.TextTip(said);
-  AutomationProperties.SetLiveSetting(said,AutomationLiveSetting.Polite);footer.Children.Add(said);
+  LiveRegions.Region(said);footer.Children.Add(said);
   AutomationProperties.SetHelpText(stage,Ui.T("Draw on the picture. It starts moving when you let go."));
-  var room=new Grid{Margin=new Thickness(16,16,16,0)};stage.Children.Add(view);stage.Children.Add(over);stage.HorizontalAlignment=HorizontalAlignment.Center;stage.VerticalAlignment=VerticalAlignment.Center;AutomationProperties.SetName(stage,"Your background");room.Children.Add(stage);LightBar(room,foot);room.SizeChanged+=(_,_)=>{double w=Math.Max(1,Math.Min(room.ActualWidth,room.ActualHeight*16/9));stage.Width=w;stage.Height=w*9/16;stage.UpdateLayout();Lines();};
-  stage.MouseLeftButtonDown+=(_,e)=>{stage.CaptureMouse();var p=Pen(e);Press(p[^1].At,p[^1].Force);e.Handled=true;};stage.MouseMove+=(_,e)=>{if(stage.IsMouseCaptured)foreach(var (at,force) in Pen(e))Drag(at,force);else Cursor_(e.GetPosition(stage));};stage.MouseLeave+=(_,_)=>Cursor_(null);
-  stage.MouseLeftButtonUp+=(_,e)=>{if(!stage.IsMouseCaptured)return;Release();stage.ReleaseMouseCapture();e.Handled=true;};stage.LostMouseCapture+=(_,_)=>Release();stage.MouseWheel+=(_,e)=>{brush.Value=Math.Clamp(brush.Value+(e.Delta>0?.04:-.04),0,1);Cursor_(e.GetPosition(stage));e.Handled=true;};
+  var room=new Grid{Margin=new Thickness(16,16,16,0)};DesignPreview.Quality(view);stage.Children.Add(view);stage.Children.Add(over);stage.HorizontalAlignment=HorizontalAlignment.Center;stage.VerticalAlignment=VerticalAlignment.Center;AutomationProperties.SetName(stage,"Your background");room.Children.Add(stage);LightBar(room,foot);room.SizeChanged+=(_,_)=>{double w=Math.Max(1,Math.Min(room.ActualWidth,room.ActualHeight*16/9));stage.Width=w;stage.Height=w*9/16;stage.UpdateLayout();Lines();};
+  // Input capture may be refused on a remote or inactive desktop. A matching button-up
+  // on the canvas still finishes this stroke. Never continue drawing after focus leaves.
+  bool pressedHere=false;
+  void finishStroke(){if(!pressedHere)return;pressedHere=false;Release();}
+  stage.MouseLeftButtonDown+=(_,e)=>{
+   finishStroke();stage.CaptureMouse();pressedHere=true;var p=Pen(e);Press(p[^1].At,p[^1].Force);e.Handled=true;
+  };
+  stage.MouseMove+=(_,e)=>{
+   if(pressedHere&&(stage.IsMouseCaptured||e.LeftButton==MouseButtonState.Pressed))
+    foreach(var (at,force) in Pen(e))Drag(at,force);
+   else Cursor_(e.GetPosition(stage));
+  };
+  stage.MouseLeave+=(_,_)=>{if(!stage.IsMouseCaptured)finishStroke();Cursor_(null);};
+  stage.MouseLeftButtonUp+=(_,e)=>{if(!pressedHere)return;finishStroke();if(stage.IsMouseCaptured)stage.ReleaseMouseCapture();e.Handled=true;};
+  stage.LostMouseCapture+=(_,_)=>finishStroke();
+  stage.MouseWheel+=(_,e)=>{brush.Value=Math.Clamp(brush.Value+(e.Delta>0?.04:-.04),0,1);Cursor_(e.GetPosition(stage));e.Handled=true;};
   this.PreviewKeyDown+=(_,e)=>{
    bool typing=Keyboard.FocusedElement is TextBox,ctrl=Keyboard.Modifiers==ModifierKeys.Control;if(e.Key==Key_.Escape&&Keyboard.FocusedElement is not ComboBox{IsDropDownOpen:true}){if(sculpt){Take(tool);UpdateLightBar();Lines();}else if(pathNext){pathNext=false;Take(tool);}else Close();e.Handled=true;}
    else if(typing)return;else if(ctrl&&e.Key==Key_.Z){Step(undo,redo);e.Handled=true;}else if(ctrl&&e.Key==Key_.Y){Step(redo,undo);e.Handled=true;}else if(ctrl&&e.Key==Key_.D){Try(Twin);e.Handled=true;}else if(e.Key==Key_.Delete&&picked is Guid id){Remove(id);e.Handled=true;}
@@ -87,8 +106,8 @@ sealed partial class LivingMaker:Window{
  static readonly string[] Sections=["Verse","Chorus","Bridge","Intro"],MirrorNames=["No mirror","Left and right","Top and bottom","Four ways","Kaleidoscope, 6","Kaleidoscope, 8","Kaleidoscope, 12","Kaleidoscope, 16"];readonly List<(Slider,Func<LivingTouch,double>)> touches=[];
  static class Key_{public const Key Escape=KeyCode.Escape,Z=KeyCode.Z,Y=KeyCode.Y,D=KeyCode.D,Delete=KeyCode.Delete,Less=KeyCode.OemOpenBrackets,More=KeyCode.OemCloseBrackets;}
  // ---- Small pieces of the window ----------------------------------------------------------------
- static FrameworkElement Side(Panel inside,Dock dock,double wide,Thickness line){var b=new Border{Width=wide,Background=Ui.Panel,BorderBrush=Ui.Line,BorderThickness=line,Child=new ScrollViewer{Content=inside,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false}};DockPanel.SetDock(b,dock);return b;}
- static TextBlock Head(string text){var t=Ui.Words(text,12.5,Ui.Text,true);t.Margin=new Thickness(0,14,0,7);return t;}
+ static FrameworkElement Side(Panel inside,Dock dock,double wide,Thickness line){var b=new Border{Width=wide,Background=Ui.Side,BorderBrush=Ui.Line,BorderThickness=line,Child=new ScrollViewer{Content=inside,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false}};DockPanel.SetDock(b,dock);return b;}
+ static TextBlock Head(string text){var t=Ui.Words(text,16,Ui.Text,true);t.Margin=new Thickness(0,15,0,8);return t;}
  static TextBlock Note(string text){var t=Ui.Words(text,12,Ui.Soft);t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(0,0,0,6);return t;}
  static ComboBox Choice(IEnumerable<string> names,int at)=>new(){ItemsSource=names.Select(Ui.T).ToArray(),SelectedIndex=at};
  static StackPanel Labelled(string label,ComboBox box){var p=new StackPanel{Margin=new Thickness(0,10,0,0)};var t=Ui.Words(label,12,Ui.Soft);t.Margin=new Thickness(0,0,0,4);p.Children.Add(t);Ui.Named(box,label);p.Children.Add(box);return p;}
@@ -105,7 +124,7 @@ sealed partial class LivingMaker:Window{
  /// <summary>Each brush is shown by what it really paints.</summary>
  UniformGrid Tiles(Brush_[] all,bool fill=false){
   var grid=new UniformGrid{Columns=3,Margin=new Thickness(-2,0,-2,0)};foreach(var b in all){
-   var stack=new StackPanel();stack.Children.Add(new Border{Height=43,CornerRadius=new CornerRadius(4,4,0,0),Background=Shade.Picture(Sample(b,fill))});var t=Ui.Words(b.Name,10.5);t.TextWrapping=TextWrapping.Wrap;t.TextAlignment=TextAlignment.Center;t.HorizontalAlignment=HorizontalAlignment.Center;t.Margin=new Thickness(2,3,2,4);t.MinHeight=14;stack.Children.Add(t);
+   var stack=new StackPanel();stack.Children.Add(new Border{Height=47,CornerRadius=new CornerRadius(7,7,0,0),Background=Shade.Picture(Sample(b,fill))});RenderOptions.SetBitmapScalingMode(stack,BitmapScalingMode.HighQuality);var t=Ui.Words(b.Name,12);t.TextWrapping=TextWrapping.Wrap;t.TextAlignment=TextAlignment.Center;t.HorizontalAlignment=HorizontalAlignment.Center;t.Margin=new Thickness(2,3,2,4);t.MinHeight=14;stack.Children.Add(t);
    var key=Key("",()=>{if(fill)Fill(b.Kind);else Take(b.Name);},b.Name);key.ToolTip=Ui.T(b.Tip);key.Content=stack;key.Padding=new Thickness(0);key.Margin=new Thickness(2);key.HorizontalContentAlignment=HorizontalAlignment.Stretch;key.VerticalContentAlignment=VerticalAlignment.Top;if(!fill)tools[b.Name]=key;grid.Children.Add(key);
   }return grid;
  }
@@ -143,7 +162,7 @@ sealed partial class LivingMaker:Window{
  void Twin(){if(Chosen is not LivingLayer l)return;var made=l with{Id=Guid.NewGuid(),Path=l.Path==null?null:LivingPath.Shift(l.Path,.03,.04)};var all=Design.Layers.ToList();all.Insert(all.FindIndex(x=>x.Id==l.Id)+1,made);picked=made.Id;Change(Design with{Layers=all.ToArray()});}
  void Reshape(string tag,double scale=1,double turn=0,bool flip=false)=>Set(l=>l.Path==null?l:l with{Path=LivingPath.Shift(l.Path,0,0,scale,turn,flip)},tag);
  int Mirrored=>LivingLayer.Mirrors[Math.Max(0,mirror?.SelectedIndex??0)];
- internal void Take(string name){sculpt=false;tool=name;pathNext=false;foreach(var (k,b) in tools){bool on=k==name;b.Background=on?Ui.Blue:Ui.Control;b.BorderBrush=on?Ui.Blue:Ui.Edge;AutomationProperties.SetItemStatus(b,on?"On":"Off");}stage.Cursor=name=="Move"?Cursors.SizeAll:name=="Pick color"?Cursors.Cross:Cursors.None;var selectedTool=Named_(name);
+ internal void Take(string name){sculpt=false;tool=name;pathNext=false;foreach(var (k,b) in tools){bool on=k==name;b.Background=on?Ui.Blue:Ui.Control;b.BorderBrush=on?Ui.Sky:Ui.Clear;AutomationProperties.SetItemStatus(b,on?"On":"Off");}stage.Cursor=name=="Move"?Cursors.SizeAll:name=="Pick color"?Cursors.Cross:Cursors.None;var selectedTool=Named_(name);
   if(paceText!=null){UpdateLightBar();Lines();}
   if(shapeRow!=null)shapeRow.Visibility=selectedTool?.Shape!=null?Visibility.Visible:Visibility.Collapsed;
   if(selectedTool?.Shape is string s&&shape!=null)shape.SelectedIndex=Array.IndexOf(LivingLayer.Shapes,s);
@@ -207,10 +226,11 @@ sealed partial class LivingMaker:Window{
  }
  void Show_(){
   topChip.Background=Ink(Design.Top);bottomChip.Background=Ink(Design.Bottom);undoKey.IsEnabled=undo.Count>0;redoKey.IsEnabled=redo.Count>0;undoKey.Opacity=undoKey.IsEnabled?1:.35;redoKey.Opacity=redoKey.IsEnabled?1:.35;
-  swatches.Children.Clear();for(int i=0;i<colors.Length;i++){int at=i;Button b=null!;b=Key("",()=>{if(color==at)Pick(b,colors[at],c=>{colors[at]=c;b.Background=Ink(c);});else{color=at;Show_();}},$"Color {i+1}");b.ToolTip=Ui.T("Click to paint with it. Click again to change it.");b.Width=33;b.MinHeight=b.Height=28;b.Padding=new Thickness(0);b.Margin=new Thickness(0,0,5,7);b.Background=Ink(colors[i]);b.BorderBrush=i==color?Brushes.White:Ui.Edge;b.BorderThickness=new Thickness(i==color?2:1);swatches.Children.Add(b);}
+  swatches.Children.Clear();for(int i=0;i<colors.Length;i++){int at=i;Button b=null!;b=Key("",()=>{if(color==at)Pick(b,colors[at],c=>{colors[at]=c;b.Background=Ink(c);});else{color=at;Show_();}},$"Color {i+1}");b.ToolTip=Ui.T("Click to paint with it. Click again to change it.");b.Width=30;b.MinHeight=b.Height=30;b.Padding=new Thickness(0);b.Margin=new Thickness(0,0,4,7);b.Background=Ink(colors[i]);b.BorderBrush=i==color?Brushes.White:Ui.Edge;b.BorderThickness=new Thickness(i==color?2:1);swatches.Children.Add(b);}
+  layerCount.Text=Design.Layers.Length.ToString();
   rows.Children.Clear();foreach(var l in Design.Layers.Reverse()){
    var row=new DockPanel{Height=32,LastChildFill=true};var gone=Glyph("\uE74D","Remove "+Name_(l),()=>Remove(l.Id),12);DockPanel.SetDock(gone,Dock.Right);row.Children.Add(gone);var eye=Glyph(l.Hidden?"\uED1A":"\uE7B3",(l.Hidden?"Show ":"Hide ")+Name_(l),()=>Change(With(l.Id,x=>x with{Hidden=!x.Hidden})),12);DockPanel.SetDock(eye,Dock.Right);row.Children.Add(eye);
-   var face=new DockPanel();if(l.Pushing||l.Picture!=null)face.Children.Add(new Border{Width=14,Margin=new Thickness(l.Clip?14:2,0,9,0),Child=Ui.Glyph(l.Pushing?"\uE81E":"\uE91B",12,Ui.Soft)});else face.Children.Add(new Border{Width=14,Height=14,CornerRadius=new CornerRadius(4),Background=l.Color2==null?Ink(l.Color):Shade.Line(Ink(l.Color).Color,Ink(l.Color2).Color,0),Margin=new Thickness(l.Clip?14:2,0,9,0)});var t=Ui.Words(Name_(l));t.Opacity=l.Hidden?.75:1;face.Children.Add(t);var open=Key("",()=>{picked=l.Id;Show_();},"Choose "+Name_(l));open.ToolTip=Name_(l);open.Content=face;open.HorizontalContentAlignment=HorizontalAlignment.Stretch;AutomationProperties.SetItemStatus(open,Ui.T(l.Id==picked?"On":"Off"));open.Background=l.Id==picked?Ui.C("#2C4373"):Ui.Clear;open.BorderBrush=Ui.Clear;open.Padding=new Thickness(6,2,6,2);row.Children.Add(open);rows.Children.Add(row);
+   var face=new DockPanel();if(l.Pushing||l.Picture!=null)face.Children.Add(new Border{Width=14,Margin=new Thickness(l.Clip?14:2,0,9,0),Child=Ui.Glyph(l.Pushing?"\uE81E":"\uE91B",12,Ui.Soft)});else face.Children.Add(new Border{Width=14,Height=14,CornerRadius=new CornerRadius(4),Background=l.Color2==null?Ink(l.Color):Shade.Line(Ink(l.Color).Color,Ink(l.Color2).Color,0),Margin=new Thickness(l.Clip?14:2,0,9,0)});var t=Ui.Words(Name_(l),13);t.Opacity=l.Hidden?.75:1;face.Children.Add(t);var open=Key("",()=>{picked=l.Id;Show_();},"Choose "+Name_(l));open.ToolTip=Name_(l);open.Content=face;open.HorizontalContentAlignment=HorizontalAlignment.Stretch;AutomationProperties.SetItemStatus(open,Ui.T(l.Id==picked?"On":"Off"));open.Background=l.Id==picked?Ui.Blue:Ui.Clear;open.BorderBrush=Ui.Clear;open.Padding=new Thickness(6,2,6,2);row.Children.Add(open);rows.Children.Add(row);ShowLayer(open,l.Id);
   }
   if(Design.Layers.Length==0)rows.Children.Add(Note("Nothing yet. Draw on the picture, or fill the screen with something."));
   UpdateLightBar();FillChosen();filling=true;foreach(var (s,get) in touches)s.Value=get(Design.Touch??new());filling=false;Draw();Lines();
@@ -219,7 +239,7 @@ sealed partial class LivingMaker:Window{
  Guid? shownFor;readonly List<Action<LivingLayer>> refresh=[];static bool fine;
  /// <summary>The controls of the chosen part. They are kept while a slider is being dragged.</summary>
  void FillChosen(){
-  if(Chosen is not LivingLayer now){chosen.Children.Clear();refresh.Clear();shownFor=null;return;}
+  if(Chosen is not LivingLayer now){chosen.Children.Clear();refresh.Clear();shownFor=layerInView=null;return;}
   if(shownFor!=now.Id){
    chosen.Children.Clear();refresh.Clear();shownFor=now.Id;bool push=now.Pushing,photo=now.Picture!=null;chosen.Children.Add(new Border{Height=1,Background=Ui.Line,Margin=new Thickness(0,12,0,0)});Panel into=chosen;
    Button paint(string label,Func<LivingLayer,string?> get,Func<LivingLayer,string,LivingLayer> set){var chip=Chip();var p=new StackPanel{Orientation=Orientation.Horizontal};p.Children.Add(chip);var t=Ui.Words(label);t.Margin=new Thickness(8,0,0,0);p.Children.Add(t);Button key=null!;key=Key("",()=>Pick(key,get(Chosen!)??Chosen!.Color,c=>Set(x=>set(x,c),label)),label+" of this part");key.Content=p;key.HorizontalContentAlignment=HorizontalAlignment.Left;key.Margin=new Thickness(2);refresh.Add(l=>chip.Background=get(l) is string c?Ink(c):Ui.Clear);return key;}

@@ -17,7 +17,7 @@ public partial class MainWindow{
   var panel=new StackPanel{Margin=new Thickness(20,8,20,12)};
   var w=Dialog(cue==null?macro==null?"New macro":"Edit macro":"Slide actions and notes",panel,Math.Min(540,SystemParameters.WorkArea.Width),665);
   var hint=Small("",13,Warn);hint.MinHeight=22;hint.Margin=new Thickness(0,4,0,0);hint.TextWrapping=TextWrapping.Wrap;
-  AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);
+  LiveRegions.Region(hint);
   void pair(string first,FrameworkElement left,string second,FrameworkElement right){
    var line=new Grid();line.ColumnDefinitions.Add(new(){Width=new GridLength(3,GridUnitType.Star)});
    line.ColumnDefinitions.Add(new(){Width=new GridLength(2,GridUnitType.Star)});

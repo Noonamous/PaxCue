@@ -6,7 +6,7 @@ public partial class MainWindow{
  readonly DraftHistory history=new(40);Guid committedPlaylist;
  void ApplyDraft(Workspace v,Guid chosen,OrderShift? shift=null){
   v.Validate();if(!v.Playlists.Any(x=>x.Id==chosen))chosen=v.Playlists.FirstOrDefault()?.Id??throw new InvalidOperationException("Workspace has no playlist");
-  StopAutomation();deviceRouter.Disarm();playlist=chosen;committedPlaylist=chosen;engine.LoadDraft(v,playlist,shift);doc=v;WithdrawChangedApprovals();MarkRecovery();Refresh();RefreshDocumentTitle();
+  StopTimelines();deviceRouter.Disarm();playlist=chosen;committedPlaylist=chosen;engine.LoadDraft(v,playlist,shift);doc=v;WithdrawChangedApprovals();MarkRecovery();Refresh();RefreshDocumentTitle();
  }
  void LoadWorkspace(Workspace v,Guid chosen){ForgetCueCapture();mediaSession++;importOperation?.Cancel();CancelStalePackageImport();ApplyDraft(v,chosen);history.Reset();}
  void UndoDraft(){RequireEditing();var r=history.Undo(new(doc,committedPlaylist));if(r!=null){ApplyDraft(r.Workspace,r.Playlist,r.Order);state.Text="Undid draft change; live output unchanged.";}}

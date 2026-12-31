@@ -5,12 +5,16 @@ using Studio.Core;
 namespace PresenterStudio;
 public partial class MainWindow{
  async Task<string> VerifySrt(){
-  string? ffmpeg=FfmpegLocator.Find(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..")));if(ffmpeg==null)return "optional SRT encoder unavailable";
+  // Explicit synthetic loopback only. Never read a show destination or authorize cues.
+  if(!verify||!Environment.GetCommandLineArgs().Contains("--verify-experimental-srt"))throw new InvalidOperationException("Experimental SRT loopback not requested.");
+  string? ffmpeg=FfmpegLocator.Find(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..")),StreamingEncoder.Local);
+  if(ffmpeg==null)throw new FileNotFoundException("Experimental SRT test encoder unavailable");
   int port;using(var reserved=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))port=((IPEndPoint)reserved.Client.LocalEndPoint!).Port;
   const string testKey="synthetic-loopback-only";
   string listener=$"srt://127.0.0.1:{port}?mode=listener&latency=120000&passphrase={testKey}&pbkeylen=16";
   string caller=$"srt://127.0.0.1:{port}?mode=caller&latency=120000&passphrase={testKey}&pbkeylen=16";
-  var prior=engine.State;networkSelected=true;networkVideo.Start(ffmpeg,listener,true);
+  var approval=ExperimentalSrt.Confirmed(NetworkVideoEndpoint.Parse(listener,true),ExperimentalSrt.Operation.Listen,true);
+  var prior=engine.State;networkSelected=true;networkVideo.Start(ffmpeg,listener,true,approval);
   try{
    await Task.Delay(500);if(!networkVideo.Running)throw new IOException("Synthetic SRT receiver did not start");
    var settings=new StreamSettings(640,360,15,800);using var publisher=new RtmpStream(ffmpeg,caller,settings);

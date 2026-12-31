@@ -11,11 +11,14 @@ public sealed record RecoveryDescriptor(string Path,string Hash,string Name,Date
 public sealed record RecoveryCatalog(RecoveryDescriptor[] Entries,int Skipped);
 public sealed record RecoveryRead(Workspace Workspace,RecoveryDescriptor Descriptor);
 public sealed class RecoveryStore{
- const int WorkspaceLimit=WorkspaceFiles.Limit,EnvelopeLimit=28_000_000,MaxCatalog=64,GlobalRetention=32;
+ const int WorkspaceLimit=WorkspaceFiles.Limit,EnvelopeLimit=88_000_000,MaxCatalog=64,GlobalRetention=32;
  static readonly Regex LegacyName=new(@"^\d{8}-\d{6}-\d{7}-[0-9a-fA-F-]{36}\.recovery\.json$",RegexOptions.CultureInvariant);
  static readonly Regex NewName=new(@"^\d{8}-\d{6}-\d{7}-[0-9a-fA-F-]{36}-[0-9a-fA-F-]{36}\.recovery2\.json$",RegexOptions.CultureInvariant);
  sealed record Payload(int Version,DateTimeOffset Captured,RecoveryContext Context,byte[] Document);
  sealed record Envelope(Payload Payload,string Hash);
+ // Generations this process has already read or written in full. Retention can then
+ // count an unchanged file without parsing a large library again after every edit.
+ readonly Dictionary<string,(long Length,DateTime Written,Guid Session)> proven=new(StringComparer.OrdinalIgnoreCase);
  readonly string directory;readonly int retain;readonly object gate=new();readonly Guid fallbackSession=Guid.NewGuid();
  public RecoveryStore(string directory,int retain=8){this.directory=Path.GetFullPath(directory);this.retain=Math.Clamp(retain,2,16);}
  static bool ValidDigest(string? hash)=>hash is {Length:64}&&hash.All(Uri.IsHexDigit);
@@ -51,6 +54,7 @@ public sealed class RecoveryStore{
    var pending=file+".writing";
    try{using(var output=new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None)){output.Write(data);output.Flush(true);}File.Move(pending,file);}
    finally{if(File.Exists(pending))File.Delete(pending);}
+   Prove(file,context.Session);
    // Only validated generations in this new format are eligible for rolling retention.
    // Older plain JSON backups and corrupt or unrelated files are never deleted.
    try{Prune(context.Session,file);}catch(IOException){}catch(UnauthorizedAccessException){}
@@ -85,8 +89,24 @@ public sealed class RecoveryStore{
   }
  }
  public RecoveryRead Open(RecoveryDescriptor descriptor){lock(gate){EnsureDirectory(false);return Read(descriptor.Path,descriptor.Hash);}}
+ /// <summary>The newest readable checkpoint of one session, without reading any other session's files.</summary>
+ public RecoveryRead? Newest(Guid session){
+  lock(gate){foreach(var path in Candidates().Where(p=>NewName.IsMatch(Path.GetFileName(p))&&Path.GetFileName(p).Contains("-"+session+"-",StringComparison.OrdinalIgnoreCase)))try{var r=Read(path);if(r.Descriptor.Session==session)return r;}catch(Exception){}return null;}
+ }
  public (Workspace Workspace,string Path)? Latest(){
   lock(gate){foreach(var path in Candidates()){try{var r=Read(path);return(r.Workspace,path);}catch(Exception){}}return null;}
+ }
+ void Prove(string path,Guid session){
+  try{var info=new FileInfo(path);if(proven.Count>256)proven.Clear();proven[path]=(info.Length,info.LastWriteTimeUtc,session);}
+  catch(Exception e) when(e is IOException or UnauthorizedAccessException){proven.Remove(path);}
+ }
+ // A null session means the file is not a restorable generation of its named session.
+ Guid? SessionOf(string path){
+  var info=new FileInfo(path);
+  if(proven.TryGetValue(path,out var known)&&known.Length==info.Length&&known.Written==info.LastWriteTimeUtc)return known.Session;
+  var descriptor=Read(path).Descriptor;
+  if(descriptor.Legacy||!Path.GetFileName(path).Contains("-"+descriptor.Session+"-",StringComparison.OrdinalIgnoreCase))return null;
+  Prove(path,descriptor.Session);return descriptor.Session;
  }
  void Prune(Guid session,string written){
   var all=Candidates().Where(p=>NewName.IsMatch(Path.GetFileName(p))).ToArray();
@@ -100,12 +120,11 @@ public sealed class RecoveryStore{
   foreach(var path in all){
    if(string.Equals(path,written,StringComparison.OrdinalIgnoreCase)||!global&&!Own(path))continue;
    try{
-    var descriptor=Read(path).Descriptor;
-    if(descriptor.Legacy||!Path.GetFileName(path).Contains("-"+descriptor.Session+"-",StringComparison.OrdinalIgnoreCase))continue;
-    if(descriptor.Session==session){
-     if(ours>=retain){File.Delete(path);continue;}
+    if(SessionOf(path) is not Guid owner)continue;
+    if(owner==session){
+     if(ours>=retain){File.Delete(path);proven.Remove(path);continue;}
      ours++;
-    }else if(kept>=GlobalRetention){File.Delete(path);continue;}
+    }else if(kept>=GlobalRetention){File.Delete(path);proven.Remove(path);continue;}
     kept++;
    }catch(Exception){/* Unreadable, corrupt or in-use generations stay untouched. */}
   }

@@ -26,7 +26,7 @@ public partial class MainWindow{
   }
   lastHealthTick=now;UpdateLiveTimers();
  }
- sealed record HealthItem(string Name,string Value,string Detail,Brush Ink);
+ sealed record HealthItem(string Name,string Value,string Detail,Brush Ink,SoundLevel? Sound=null);
  HealthItem[] HealthRows(){
   var samples=lagSamples.ToArray();Array.Sort(samples);
   double p95=samples.Length==0?0:samples[(int)Math.Ceiling(samples.Length*.95)-1];
@@ -34,12 +34,13 @@ public partial class MainWindow{
   int stage=outputs.Values.Count(o=>o.IsStage&&!o.Off);
   int off=outputs.Count-audience-stage;
   int due=recorder==null?0:Math.Max(0,(int)(captureClock.Elapsed.TotalSeconds*captureFps)-recorder.Frames);
-  var stream=liveStream;
+  // For several destinations: the one that is furthest behind.
+  var stream=streamRoutes.Where(r=>r.Live).Select(r=>r.Sender!).MaxBy(s=>s.Frames-s.EncodedFrames);
   int queued=stream==null?0:Math.Max(0,stream.Frames-stream.EncodedFrames);
   int fps=activeStreamSettings?.Fps??30;
-  long missing=programAudio.UnderrunBytes+streamAudio.UnderrunBytes+(recordingInputFeed?.Underrun??0)+(streamInputFeed?.Underrun??0);
-  long dropped=programAudio.DroppedBytes+streamAudio.DroppedBytes+(recordingInputFeed?.Dropped??0)+(streamInputFeed?.Dropped??0);
-  bool hasAudio=recordingWithAudio||streamWithAudio||streamInputFeed!=null;
+  long missing=programAudio.UnderrunBytes+(recordingInputFeed?.Underrun??0)+streamRoutes.Sum(r=>(r.App?.Underrun??0)+(r.Input?.Underrun??0));
+  long dropped=programAudio.DroppedBytes+(recordingInputFeed?.Dropped??0)+streamRoutes.Sum(r=>(r.App?.Dropped??0)+(r.Input?.Dropped??0));
+  bool hasAudio=recordingWithAudio||streamWithAudio||streamRoutes.Any(r=>r.Input!=null);
   bool permitRec=cueRecording!=null,permitStream=cueStream!=null;
   bool stageAllowed=cueRecording?.Target.Stage==true||cueStream?.Target.Stage==true;
   string type(bool isStage)=>T(isStage?"Private stage":"Audience");
@@ -52,21 +53,34 @@ public partial class MainWindow{
     T(recoveryFailed?"Save a separate copy now.":recovery==null?"Recovery inactive":recoveryWork!=null?"Writing recovery copy…":
      recoveryDirty?"Recovery copy pending":documentDirty?"Recovery copy current":"No unsaved workspace changes"),
     recoveryFailed?Bad:documentDirty?Warn:Good),
-   new("Recording",recorder==null?phase(recordingOpening,recordingEnding):$"{type(recordSurface?.IsStage==true)}    {captureClock.Elapsed:hh\\:mm\\:ss}",
-    recorder==null?$"{captureHeight}p    {captureFps} fps    {recordingTarget.Name}":$"{recorder.Frames:N0} {T("frames")}    {due} {T("behind")}",
-    recorder==null?TextMuted:due>2?Warn:Good),
-   new("Stream",stream==null?phase(streamOpening,streamEnding):$"{type(streamSurface?.IsStage==true)}    {fps} fps",
-    stream==null?(ndi==null?T("No encoder running"):ndiStatus):$"{stream.EncodedFrames:N0} {T("encoded")}    {queued} {T("queued")}",
+#if !MAC
+   RecordingInterrupted?new HealthItem("Recording",FaultLabel(recordingWatch?.Receipt??lastRecording),
+    T("Stopped early. Check the saved recording."),Bad):
+#endif
+   recorder==null&&!recordingOpening&&!recordingEnding&&RecordingNote is {} note?NoteRow("Recording",note):
+   new("Recording",recorder==null?phase(recordingOpening,recordingEnding):$"{type(recordSurface?.IsStage==true)}    {Clock(RecordingTime.TotalSeconds)}",
+    recorder==null?$"{captureHeight}p    {captureFps} fps    {recordingTarget.Name}":$"{recorder.Frames:N0} {T("frames")}    {due} {T("behind")}{RecordingFree()}{RecordingRemarks()}",
+    recorder==null?TextMuted:due>2||RecordingEndsSoon()!=null||recordingNotes.Count>0?Warn:Good),
+#if !MAC
+   streamRoutes.Where(r=>r.Failed).MaxBy(r=>r.Interrupted) is {} failed?new HealthItem("Stream",(failed.Interrupted?FaultLabel(failed.Watch?.Receipt??failed.Last):T("Not connected"))+StreamShare(),
+    StreamWarning()+(StreamSending&&streamSurface?.IsStage==true?"    "+T("Includes private stage output"):""),Bad):
+#endif
+   stream==null&&!streamOpening&&!streamEnding&&streamNote is {} asked?NoteRow("Stream",asked):
+   new("Stream",stream==null?phase(streamOpening,streamEnding):$"{type(streamSurface?.IsStage==true)}    {fps} fps{StreamShare()}",
+#if !MAC
+    LiveControlStatus()??
+#endif
+    (stream==null?streamRoutes.Any(r=>r.Sender!=null)?T("Connecting / waiting for encoder progress"):ndi==null?T("No encoder running"):ndiStatus:$"{stream.EncodedFrames:N0} {T("encoded")}    {queued} {T("queued")}"),
     stream==null?TextMuted:queued>fps*2?Warn:Good),
    new("Media decoders",$"{media.VideoCount} {T("video")}    {(media.AudioReady?1:0)} {T("audio")}    {media.EffectCount} {T("effects")}",
     decoderErrors==0?T("No decoder errors"):$"{decoderErrors}    {lastDecoderError}",decoderErrors==0?Good:Bad),
-   new("Captured audio",hasAudio?$"{missing/192d:N0} ms {T("missing")}    {dropped/192d:N0} ms {T("dropped")}":T("Off"),
-    hasAudio?T("Local recording and stream audio queues"):"",!hasAudio?TextMuted:missing+dropped>0?Warn:Good),
+   SoundRow(hasAudio,missing,dropped),
    new("Interface delay",samples.Length==0?T("Measuring…"):$"{p95:0} ms P95    {worstLag:0} ms {T("peak")}",
     T("Recent delay and peak since reset"),p95>=300?Bad:p95>=100?Warn:TextMain),
    new("Cue permissions",!permitRec&&!permitStream?T("Disarmed"):permitRec&&permitStream?T("REC + STREAM"):T(permitRec?"Recording":"Stream"),
     T(stageAllowed?"Includes private stage output":permitRec||permitStream?"Cues can start capture":"Cues cannot start capture"),
-    stageAllowed?Warn:permitRec||permitStream?Ui.Sky:TextMuted)
+    stageAllowed?Warn:permitRec||permitStream?Ui.Sky:TextMuted),
+   ComputerRow()
   ];
  }
  void ShowHealth(){
@@ -75,7 +89,7 @@ public partial class MainWindow{
   var w=Dialog("Performance and health",panel,Math.Min(828,SystemParameters.WorkArea.Width),680);healthWindow=w;
   var head=new DockPanel{Margin=new Thickness(18,14,18,14)};
   var memory=Ui.Words("",12,TextMuted);memory.ToolTip=T("Memory in use");DockPanel.SetDock(memory,Dock.Right);head.Children.Add(memory);
-  var title=Ui.Words("",18,TextMain,true);AutomationProperties.SetLiveSetting(title,AutomationLiveSetting.Polite);head.Children.Add(title);
+  var title=Ui.Words("",18,TextMain,true);LiveRegions.Region(title);head.Children.Add(title);
   DockPanel.SetDock(head,Dock.Top);panel.Children.Add(head);
   var controls=new WrapPanel{Margin=new Thickness(18,12,12,12)};
   DockPanel.SetDock(controls,Dock.Bottom);panel.Children.Add(controls);
@@ -88,7 +102,7 @@ public partial class MainWindow{
   grid.ColumnDefinitions.Add(new(){Width=new GridLength(2.5,GridUnitType.Star)});
   grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
   var cells=new List<(TextBlock Value,TextBlock Detail,TextBlock Alert)>();
-  var initial=HealthRows();
+  var bar=new LevelBar();var initial=HealthRows();
   for(int i=0;i<initial.Length;i++){
    grid.RowDefinitions.Add(new(){Height=GridLength.Auto,MinHeight=44});
    var rule=new Border{Background=Ui.Line,Height=1,VerticalAlignment=VerticalAlignment.Top};
@@ -102,10 +116,14 @@ public partial class MainWindow{
    var value=cell(1,"",13,TextMain,true);var detail=cell(2,"",12,TextMuted);
    var alert=cell(3,"",12,TextMuted,true);alert.MinWidth=54;alert.TextAlignment=TextAlignment.Right;
    cells.Add((value,detail,alert));
+   // The level has its own place under the words, so nothing moves when it comes or goes.
+   if(initial[i].Name==SoundRowName){value.Margin=new Thickness(0,6,12,14);bar.VerticalAlignment=VerticalAlignment.Bottom;bar.Margin=new Thickness(0,0,12,5);Grid.SetColumn(bar,1);Grid.SetRow(bar,i);grid.Children.Add(bar);}
   }
   void draw(HealthItem[] rows){
    for(int i=0;i<rows.Length;i++){
     var item=rows[i];var (value,detail,alert)=cells[i];
+    // Before the way out for words that have not changed.
+    if(item.Name==SoundRowName){bar.Show(item.Sound);AutomationProperties.SetHelpText(value,item.Sound is {} heard?SoundWord(heard):"");}
     string level=item.Ink==Bad?T("Error"):item.Ink==Warn?T("Check"):"";
     if(value.Text==item.Value&&detail.Text==item.Detail&&alert.Text==level&&value.Foreground==item.Ink)continue;
     value.Text=item.Value;detail.Text=item.Detail;alert.Text=level;
@@ -120,7 +138,7 @@ public partial class MainWindow{
   }
   void action(string text,Action open)=>controls.Children.Add(Mini(text,()=>{w.Close();open();}));
   action("Preflight check…",Preflight);action("Outputs",ShowOutputDashboard);
-  action("Cue permissions",CueCapturePanel);
+  action("Cue permissions",CueCapturePanel);action("Local audio input…",AudioInputPanel);
   if(recovery!=null)action("Review recovery drafts",RestoreRecovery);
   controls.Children.Add(Mini("Reset readings",()=>{lagSamples.Clear();lastHealthTick=0;worstLag=0;decoderErrors=0;lastDecoderError="";draw(HealthRows());},"Clear interface delay and decoder error history"));
   controls.Children.Add(Mini("Close",w.Close));

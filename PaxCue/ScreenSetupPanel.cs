@@ -18,12 +18,16 @@ public partial class MainWindow{
   readonly MainWindow m;readonly Func<FoundScreen[]> find;internal readonly Window Sheet;readonly StackPanel body=new();readonly WrapPanel steps=new();readonly TextBlock status=new(){Foreground=TextMuted,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)};
   readonly WrapPanel tools=new(){HorizontalAlignment=HorizontalAlignment.Right};FoundScreen[] screens=[];internal ScreenChoice[] Choices=[];internal readonly Dictionary<string,Window> Tests=new(StringComparer.OrdinalIgnoreCase);bool numbers,retire=true;internal int Step;
   internal ScreenGuide(MainWindow owner,Func<FoundScreen[]> finder){
-   m=owner;find=finder;var dock=new DockPanel{Margin=new Thickness(20)};Sheet=m.Sheet("Set up your screens",dock,700,500);steps.Margin=new Thickness(0,0,0,14);DockPanel.SetDock(steps,Dock.Top);dock.Children.Add(steps);
-   var foot=new StackPanel{Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(foot,Dock.Bottom);status.Margin=new Thickness(0,0,0,6);foot.Children.Add(status);foot.Children.Add(tools);AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);dock.Children.Add(foot);dock.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
+   m=owner;find=finder;var dock=new DockPanel{Margin=new Thickness(20)};Sheet=m.Sheet("Set up your screens",dock,776,500);steps.Margin=new Thickness(0,2,0,18);DockPanel.SetDock(steps,Dock.Top);dock.Children.Add(steps);
+   var foot=new StackPanel{Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(foot,Dock.Bottom);status.Margin=new Thickness(0,0,0,6);foot.Children.Add(status);foot.Children.Add(tools);LiveRegions.Region(status);dock.Children.Add(foot);dock.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
    EventHandler changed=(_,_)=>Sheet.Dispatcher.BeginInvoke(()=>{if(Sheet.Shown()&&Step<3)Look("The connected screens changed, so check them again.");});SystemEvents.DisplaySettingsChanged+=changed;Sheet.Closed+=(_,_)=>{SystemEvents.DisplaySettingsChanged-=changed;CloseTests();m.screenGuide=null;};
   }
   internal void Begin(){Look("");m.Present(Sheet);}
-  Button Do(string text,Action run,string? tip=null)=>m.Mini(text,()=>{status.Text="";status.Foreground=TextMuted;try{run();}catch(Exception e) when(e is InvalidOperationException or System.IO.InvalidDataException or System.ComponentModel.Win32Exception){Say(e.Message);}},tip==null?T(text):T(tip));
+  Button Do(string text,Action run,string? tip=null){
+   var button=m.Mini(text,()=>{status.Text="";status.Foreground=TextMuted;try{run();}catch(Exception e) when(e is InvalidOperationException or System.IO.InvalidDataException or System.ComponentModel.Win32Exception){Say(e.Message);}},tip==null?T(text):T(tip));
+   button.MinHeight=34;button.Padding=new Thickness(14,4,14,4);button.BorderBrush=Ui.Edge;button.Background=Brushes.Transparent;
+   return button;
+  }
   void Say(string text){status.Text=T(text);status.Foreground=Warn;}
   internal void Look(string why){CloseTests();numbers=false;screens=find();var before=Choices.ToDictionary(c=>c.Device,StringComparer.OrdinalIgnoreCase);Choices=ScreenSetup.Suggest(screens.Where(s=>!s.Primary).Select(s=>s.Device),m.doc.Displays??[]).Select(c=>before.GetValueOrDefault(c.Device)??c).ToArray();Go(1);if(why!="")Say(why);}
   void Set(string device,Func<ScreenChoice,ScreenChoice> edit)=>Choices=Choices.Select(c=>c.Device==device?edit(c):c).ToArray();
@@ -49,21 +53,27 @@ public partial class MainWindow{
   internal void Go(int step){
    Step=step;body.Children.Clear();tools.Children.Clear();steps.Children.Clear();
    foreach(var (n,text) in new[]{(1,"Find screens"),(2,"Check the picture"),(3,"Save")}){
-    var t=Ui.Words($"{n}  {T(text)}",14,n==step?TextMain:TextMuted,true);
-    t.Margin=new Thickness(0,0,24,0);steps.Children.Add(t);
+    var item=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,20,0)};
+    var active=n==step;
+    var number=n<step?Ui.Glyph("\uE73E",12,Ui.Sky):Ui.Words(n.ToString(),13,active?Ui.Ink:TextMuted,true);
+    number.HorizontalAlignment=HorizontalAlignment.Center;
+    item.Children.Add(new Border{Width=25,Height=25,Child=number,Background=active?Ui.Text:Ui.Lift,CornerRadius=new CornerRadius(13)});
+    var title=Ui.Words(text,14,active?TextMain:TextMuted,active);
+    title.Margin=new Thickness(8,0,0,0);item.Children.Add(title);
+    AutomationProperties.SetName(item,$"{n}  {T(text)}");steps.Children.Add(item);
    }
    if(step==1)Find();else if(step==2)Check();else Save();
   }
   DockPanel Line(int number){
-   var line=new DockPanel{MinHeight=60};
+   var line=new DockPanel{MinHeight=74};
    var rule=new Border{Height=1,Background=Ui.Line};DockPanel.SetDock(rule,Dock.Top);line.Children.Add(rule);
-   var index=Ui.Words(number.ToString(),21,TextMuted,true);index.Width=40;
+   var index=ScreenNumber(number,screens.ElementAtOrDefault(number-1)?.Primary??false);
    DockPanel.SetDock(index,Dock.Left);line.Children.Add(index);
    body.Children.Add(line);return line;
   }
   static void Describe(DockPanel line,string name,string description){
    var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,6,12,6)};
-   var label=Ui.Words("",14,TextMain,true);label.Text=name;label.ToolTip=name;words.Children.Add(label);
+   var label=Ui.Words("",16,TextMain,true);label.Text=name;label.ToolTip=name;words.Children.Add(label);
    if(description!="")words.Children.Add(Small(description,12));
    line.Children.Add(words);
   }
@@ -76,9 +86,15 @@ public partial class MainWindow{
     stop.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(stop);return;
    }
    if(others.Length==0){
-    body.Children.Add(Ui.Words("Only the operator screen is connected",16,TextMain,true));
+    var only=screens.FirstOrDefault(s=>s.Primary);
+    var summary=new DockPanel{Margin=new Thickness(16,18,18,18)};
+    var monitor=ScreenNumber(1,true);DockPanel.SetDock(monitor,Dock.Left);summary.Children.Add(monitor);
+    Describe(summary,T("Operator screen"),only==null?T("Local preview"):$"{only.Width} × {only.Height}");
+    body.Children.Add(new Border{Child=summary,Background=Ui.Panel,CornerRadius=new CornerRadius(13),Margin=new Thickness(0,2,0,24)});
+    var heading=Ui.Words("Only the operator screen is connected",21,TextMain,true);
+    heading.TextWrapping=TextWrapping.Wrap;body.Children.Add(heading);
     var help=Note("Connect and power on the display. In display settings, extend the desktop to that screen.");
-    help.Margin=new Thickness(0,8,0,12);body.Children.Add(help);
+    help.Margin=new Thickness(0,8,0,16);help.FontSize=14;body.Children.Add(help);
     var settings=Do("Open Windows display settings",()=>{
      if(!m.verify)System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsMacOS()?
       "x-apple.systempreferences:com.apple.Displays-Settings.extension":"ms-settings:display"){UseShellExecute=true});
@@ -116,7 +132,7 @@ public partial class MainWindow{
   void Check(){
    body.Children.Add(Note("Check all four orange edges and the circle. Shrink the picture if any edge is missing."));
    foreach(var c in Choices.Where(c=>c.Role!=ScreenRole.NotUsed)){
-    int n=Number(c.Device);var line=Line(n);line.MinHeight=78;
+    int n=Number(c.Device);var line=Line(n);line.MinHeight=85;
     var fit=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
     DockPanel.SetDock(fit,Dock.Right);line.Children.Add(fit);
     ScreenChoice current()=>Choices.Single(x=>x.Device==c.Device);
@@ -174,7 +190,7 @@ public partial class MainWindow{
   }
   void Finished(){
    Step=4;body.Children.Clear();tools.Children.Clear();steps.Children.Clear();
-   steps.Children.Add(Ui.Words("Your screens are set up",18,TextMain,true));
+   steps.Children.Add(Ui.Words("Your screens are set up",22,TextMain,true));
    Summary(true);var reminder=Note("Save the show to keep this layout.");
    reminder.Margin=new Thickness(0,16,0,4);body.Children.Add(reminder);
    var row=new WrapPanel{Margin=new Thickness(0,8,0,0)};body.Children.Add(row);

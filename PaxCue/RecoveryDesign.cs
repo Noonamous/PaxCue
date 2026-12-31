@@ -8,17 +8,19 @@ namespace PresenterStudio;
 public partial class MainWindow{
  // Use document names as literal content, even when they match a translated command.
  static TextBlock TransferTitle(string title)=>new(){
-  Text=title,FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=TextMain,
+  Text=title,FontFamily=Ui.Display,FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=TextMain,
   TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,6)
  };
  static TextBlock TransferInfo(string text,Brush? ink=null)=>new(){
-  Text=text,FontSize=12,Foreground=ink??TextMuted,TextWrapping=TextWrapping.Wrap,
+  Text=text,FontSize=13,Foreground=ink??TextMuted,TextWrapping=TextWrapping.Wrap,
   Margin=new Thickness(0,0,0,8)
  };
  static WrapPanel TransferActions(params Button[] buttons){
   var row=new WrapPanel{Margin=new Thickness(0,12,0,0)};
   foreach(var b in buttons){
-   b.MinHeight=30;b.Margin=new Thickness(0,0,6,4);
+   Ui.Round(b);b.MinHeight=34;b.Margin=new Thickness(0,0,8,5);
+   b.Padding=new Thickness(14,4,14,4);
+   if(b.Background!=Ui.Text){b.Background=Brushes.Transparent;b.BorderBrush=Ui.Edge;}
    row.Children.Add(b);
   }
   return row;

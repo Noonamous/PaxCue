@@ -16,7 +16,7 @@ public partial class MainWindow{
  }
  static TextBlock ProductionStatus(string message="",Brush? ink=null){
   var t=Note(message);t.Foreground=ink??TextMain;t.MinHeight=18;t.Margin=new Thickness(0,5,0,5);
-  AutomationProperties.SetLiveSetting(t,AutomationLiveSetting.Polite);
+  LiveRegions.Region(t);
   return t;
  }
  // Keep local validation in the dialog. A modal window can hide the main status line.
@@ -149,6 +149,18 @@ Serial port settings|Ajustes de puerto serie|Paramètres du port série|Serielle
 IP address|Dirección IP|Adresse IP|IP-Adresse|Endereço IP
 Preview is silent. Choose this input separately for each recording or stream.|La vista previa es silenciosa. Elige la entrada para cada grabación o transmisión.|L’aperçu est silencieux. Sélectionnez cette entrée pour chaque enregistrement ou diffusion.|Die Vorschau ist stumm. Eingang für jede Aufnahme oder Übertragung separat auswählen.|A prévia é silenciosa. Escolha a entrada para cada gravação ou transmissão.
 Capture gain|Ganancia de captura|Gain de capture|Aufnahmepegel|Ganho de captura
+Sound delay|Retardo del sonido|Retard du son|Tonverzögerung|Atraso do som
+Raise it if recordings and streams have the sound before the picture.|Auméntalo si en grabaciones y transmisiones el sonido llega antes que la imagen.|Augmentez-le si le son précède l’image dans les enregistrements et les diffusions.|Erhöhen, wenn in Aufnahmen und Streams der Ton vor dem Bild kommt.|Aumente se, nas gravações e transmissões, o som vier antes da imagem.
+Input muted by operator|Entrada silenciada por el operador|Entrée coupée par l’opérateur|Eingang vom Bediener stummgeschaltet|Entrada silenciada pelo operador
+Left peak before mute|Pico izquierdo antes de silenciar|Crête gauche avant coupure|Pegel links vor Stummschaltung|Pico esquerdo antes de silenciar
+Right peak before mute|Pico derecho antes de silenciar|Crête droite avant coupure|Pegel rechts vor Stummschaltung|Pico direito antes de silenciar
+Local input|Entrada local|Entrée locale|Lokaler Eingang|Entrada local
+Audio input off|Entrada de audio apagada|Entrée audio désactivée|Audioeingang aus|Entrada de áudio desligada
+Audio input disconnected|Entrada de audio desconectada|Entrée audio déconnectée|Audioeingang getrennt|Entrada de áudio desconectada
+Synthetic audio preview starting|Iniciando prueba de audio sintético|Démarrage du test audio synthétique|Synthetischer Audiotest startet|Iniciando teste de áudio sintético
+Opening explicitly selected audio input|Abriendo la entrada de audio elegida|Ouverture de l’entrée audio choisie|Gewählter Audioeingang wird geöffnet|Abrindo a entrada de áudio escolhida
+Synthetic audio active (not played locally)|Prueba activa sin reproducción local|Test actif sans lecture locale|Audiotest aktiv ohne lokale Wiedergabe|Teste ativo sem reprodução local
+Local input active (not played locally)|Entrada activa sin reproducción local|Entrée active sans lecture locale|Eingang aktiv ohne lokale Wiedergabe|Entrada ativa sem reprodução local
 Enabled for capture|Habilitada para captura|Activée pour la capture|Zur Aufnahme aktiviert|Ativada para captura
 Changes affect live playback immediately and last for this session.|Los cambios se aplican en directo y duran esta sesión.|Les modifications s’appliquent immédiatement au direct et durent pendant cette session.|Änderungen wirken sofort auf die Livewiedergabe und gelten für diese Sitzung.|As alterações afetam a reprodução ao vivo imediatamente e valem para esta sessão.
 Volume|Volumen|Volume|Lautstärke|Volume
@@ -163,7 +175,7 @@ Closing stops a preview. Live video continues until you clear the input.|Al cerr
 Source URL|URL de origen|URL source|Quell-URL|URL de origem
 Starting a preview replaces the current input. Video only. Credentials stay in this session.|La vista previa reemplaza la entrada actual. Solo vídeo. Las credenciales duran esta sesión.|L’aperçu remplace l’entrée actuelle. Vidéo seule. Les identifiants restent dans la session.|Die Vorschau ersetzt den aktuellen Eingang. Nur Video. Anmeldedaten gelten für diese Sitzung.|A prévia substitui a entrada atual. Somente vídeo. Credenciais válidas nesta sessão.
 Use a local or private IPv4 address and port. Public and wildcard addresses are blocked.|Usa una dirección IPv4 local o privada y un puerto. Se bloquean las direcciones públicas y comodines.|Utilisez une adresse IPv4 locale ou privée et un port. Les adresses publiques et génériques sont bloquées.|Lokale oder private IPv4-Adresse mit Port verwenden. Öffentliche und Platzhalteradressen sind gesperrt.|Use endereço IPv4 local ou privado e porta. Endereços públicos ou curinga são bloqueados.
-The destination may be public. RTMP is unencrypted. Use RTMPS or SRT with a passphrase.|El destino puede ser público. RTMP no está cifrado. Usa RTMPS o SRT con contraseña.|La destination peut être publique. RTMP est en clair. Utilisez RTMPS ou SRT avec une phrase secrète.|Das Ziel kann öffentlich sein. RTMP ist unverschlüsselt. RTMPS oder SRT mit Passphrase verwenden.|O destino pode ser público. RTMP não é criptografado. Use RTMPS ou SRT com senha.
+The destination may be public. RTMP is unencrypted. Use RTMPS for privacy.|El destino puede ser público. RTMP no está cifrado. Usa RTMPS para mayor privacidad.|La destination peut être publique. RTMP est en clair. Utilisez RTMPS pour protéger la connexion.|Das Ziel kann öffentlich sein. RTMP ist unverschlüsselt. Für eine geschützte Verbindung RTMPS verwenden.|O destino pode ser público. RTMP não é criptografado. Use RTMPS para maior privacidade.
 Presenter audio only (experimental)|Solo audio de Presenter (experimental)|Audio de Presenter seul (expérimental)|Nur Presenter-Audio (experimentell)|Somente áudio do Presenter (experimental)
 Include enabled local audio input|Incluir entrada de audio local activa|Inclure l’entrée audio locale activée|Aktivierten lokalen Audioeingang einbinden|Incluir entrada de áudio local ativada
 No audio selected. The stream will be silent.|Sin audio seleccionado. La transmisión será silenciosa.|Aucun son sélectionné. La diffusion sera muette.|Kein Ton ausgewählt. Der Stream bleibt stumm.|Nenhum áudio selecionado. A transmissão será silenciosa.
@@ -243,6 +255,6 @@ Next screens|Pantallas siguientes|Écrans suivants|Nächste Bildschirme|Próxima
 Previous screens|Pantallas anteriores|Écrans précédents|Vorherige Bildschirme|Telas anteriores
 Start with a shape|Empezar con una forma|Commencer par une forme|Mit einer Form beginnen|Começar com uma forma
 Output to stream|Salida que se va a emitir|Sortie à diffuser|Stream-Ausgang|Saída para transmissão
-Publish URL, including stream key or SRT query/passphrase (session only)|URL con clave de transmisión o contraseña SRT (esta sesión)|URL avec clé de diffusion ou phrase secrète SRT (session actuelle)|URL mit Streamschlüssel oder SRT-Passphrase (nur diese Sitzung)|URL com chave de transmissão ou senha SRT (apenas nesta sessão)
+RTMP / RTMPS URL and stream key (session only)|URL RTMP / RTMPS y clave de transmisión (solo esta sesión)|URL RTMP / RTMPS et clé de diffusion (cette session)|RTMP- / RTMPS-URL und Streamschlüssel (nur diese Sitzung)|URL RTMP / RTMPS e chave de transmissão (só nesta sessão)
 """;
 }

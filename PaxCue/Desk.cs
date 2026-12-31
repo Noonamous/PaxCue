@@ -30,6 +30,20 @@ static class SystemDesk{
  internal static void Follow(Window w,Point at){if(!GetCursorPos(out var p))return;var h=new WindowInteropHelper(w).Handle;if(h==IntPtr.Zero)return;double s=VisualTreeHelper.GetDpi(w).DpiScaleX;SetWindowPos(h,new IntPtr(-1),p.X-(int)(at.X*s),p.Y-(int)(at.Y*s),0,0,0x0001|0x0010|0x0200);}
  /// <summary>Asks for a printer and prints the pages, made to fit its paper. False when nothing was printed.</summary>
  internal static bool Print(Func<Size,List<DrawingVisual>> pages,string name,Size chosen){var d=new System.Windows.Controls.PrintDialog();if(d.ShowDialog()!=true)return false;var s=new Size(d.PrintableAreaWidth,d.PrintableAreaHeight);d.PrintDocument(new ChartPages.Sheets(pages(s),s),name);return true;}
+ /// <summary>Asks Windows not to sleep or turn screens off while this is on. The request ends with the program.</summary>
+ internal static bool StayAwake(bool on)=>SetThreadExecutionState(on?0x80000003:0x80000000)!=0;
+ internal static bool ScreenSaverOn(){
+  try{int active=0;if(!SystemParametersInfo(0x10,0,ref active,0)||active==0)return false;using var desk=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");return desk?.GetValue("SCRNSAVE.EXE") is string{Length:>0};}
+  catch(Exception e) when(e is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException){return false;}
+ }
+ /// <summary>The monitor and connector behind a display name. DISPLAY2 alone can mean a different screen after a cable moves.</summary>
+ internal static string MonitorHardware(string device){
+  var found=new DisplayDevice{Size=Marshal.SizeOf<DisplayDevice>()};return EnumDisplayDevices(device,0,ref found,1)?found.Id:"";
+ }
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct DisplayDevice{public int Size;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string Name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string Text;public int Flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string Id;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string Key;}
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="EnumDisplayDevicesW")]static extern bool EnumDisplayDevices(string device,uint index,ref DisplayDevice found,uint flags);
+ [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")]static extern bool SystemParametersInfo(uint action,uint first,ref int value,uint change);
+ [DllImport("kernel32.dll")]static extern uint SetThreadExecutionState(uint flags);
  [StructLayout(LayoutKind.Sequential)]struct Spot{public int X,Y;}
  [StructLayout(LayoutKind.Sequential)]struct NativeRect{public int Left,Top,Right,Bottom;}
  [DllImport("user32.dll")]static extern bool GetCursorPos(out Spot p);

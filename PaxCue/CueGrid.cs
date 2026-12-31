@@ -9,8 +9,24 @@ namespace PresenterStudio;
 // contents are only built when it nears the visible area, and unchanged cards survive an edit.
 public partial class MainWindow{
  sealed class CueCard:AccessibleCueCard{
-  public Occurrence Cue=null!;public int Index;public bool Realized;public TextBlock? Tag1;public Surface? Face;public Border? Foot;public string? Held;public Brush Edge=Brushes.Gray;
-  public int FooterState=-1;
+  public Occurrence Cue=null!;
+  public int Index,FooterState=-1;
+  public bool Realized;
+  public Surface? Face;
+  public string? Held;
+  public Brush Edge=Brushes.Transparent;
+  public TextBlock? Tag1,NameLabel,NumberLabel,SelectedMark;
+  public Border? GroupLabel;
+  public UIElement? ContentPreview;
+  public double CaptionHeight;
+  public bool Marked;
+
+  // One frame surrounds the picture and its attached section strip.
+  // No controls are drawn over the slide.
+  protected override void OnRender(DrawingContext dc){
+   dc.DrawRectangle(Brushes.Transparent,null,new Rect(RenderSize));
+   dc.DrawRoundedRectangle(BorderBrush,null,new Rect(RenderSize),3,3);
+  }
  }
  readonly record struct CueKey(Guid Entry,Guid Presentation,int Group,int Cue,Guid Id);
  readonly List<Border> cueCards=[];
@@ -18,14 +34,31 @@ public partial class MainWindow{
  readonly StackPanel groupStack=new(){Margin=new Thickness(0,0,0,12)};readonly List<FrameworkElement> songTools=[];
  (bool Easy,bool Table) builtView;Guid? followedEntry;int followedCursor=-1;
  static CueKey KeyOf(Occurrence o)=>new(o.Entry,o.Presentation,o.GroupIndex,o.CueIndex,o.CueId);
- // The slider asks for a size. Slides then share the row evenly, so nothing is left over at its end.
- const double CardGap=8;double RowWidth=>Math.Max(210,(cueScroll?.ActualWidth is >0 and var w?w:800)-18-CardGap);
- double CardWidth{get{if(tableView)return RowWidth-CardGap;int n=Math.Max(1,(int)(RowWidth/(cardWidth+CardGap)));return Math.Max(120,Math.Floor(RowWidth/n*2)/2-CardGap);}}
- double CardHeight=>tableView?66:easyView?Math.Max(96,CardWidth*9/16+24):Math.Round((CardWidth-4)*9/16)+28;
+ // Leave room for the scrollbar even while hidden. A deck must not switch column
+ // counts back and forth as a splitter passes a scrollbar threshold.
+ const double CardGap=10,CaptionSpace=24,HeaderSpace=42;
+ double RowWidth=>Math.Max(148,Math.Floor((cueScroll?.ActualWidth is >0 and var w?w:800)-18-CardGap));
+ double CardWidth{
+  get{
+   if(tableView)return RowWidth-CardGap;
+   int maximum=Math.Max(1,(int)(RowWidth/(132+CardGap)));
+   int columns=Math.Clamp((int)Math.Round(RowWidth/(cardWidth+CardGap),MidpointRounding.AwayFromZero),1,maximum);
+   // On very short desks let a whole cue, including the status, fit above the
+   // drawer. A warning or a live revision can consume another row of controls.
+   if(cueScroll?.ViewportHeight is >80 and var height){
+    double maxWidth=Math.Max(132,(height-CaptionSpace-14)*16/9+4);
+    columns=Math.Max(columns,Math.Min(maximum,(int)Math.Ceiling(RowWidth/(maxWidth+CardGap))));
+   }
+   return Math.Floor(RowWidth/columns)-CardGap;
+  }
+ }
+ double CardHeight=>tableView?62:Math.Round((CardWidth-4)*9/16)+CaptionSpace+4;
  // These labels can change without any slide ID changing. Resolve the affected
  // presentation and service section once per group, independent of card reuse.
- sealed record CueHeading(int Index,TextBlock Detail,TextBlock Route,ColumnDefinition DetailColumn);
+ sealed record CueHeading(int Index,TextBlock Detail,TextBlock Route,ColumnDefinition DetailColumn,DockPanel Header);
  readonly List<CueHeading> cueHeadings=[];
+ DockPanel? chosenOrderHeading;
+ bool followedCut;
  void RefreshCueHeadings(){
   if(cueHeadings.Count==0)return;
   var plan=browsing?null:doc.Playlists.FirstOrDefault(p=>p.Id==playlist);
@@ -50,7 +83,7 @@ public partial class MainWindow{
   }
  }
  void RefreshCues(){
-  var sequence=engine.Sequence;bool same=builtView==(easyView,tableView)&&cueCards.Count==sequence.Count;
+  var sequence=engine.Sequence;bool same=sequence.Count>0&&builtView==(easyView,tableView)&&cueCards.Count==sequence.Count;
   if(same)for(int i=0;i<sequence.Count&&same;i++){var c=(CueCard)cueCards[i];same=KeyOf(c.Cue)==KeyOf(sequence[i])&&c.Cue.Title==sequence[i].Title;}
   if(same)for(int i=0;i<sequence.Count;i++){var c=(CueCard)cueCards[i];var o=sequence[i];if(!Same(c.Cue,o)){Bind(c,o,i);}else c.Cue=o;}
   else{
@@ -61,29 +94,48 @@ public partial class MainWindow{
     var o=sequence[i];
     if(first||o.Entry!=lastEntry){
      first=false;lastEntry=o.Entry;int at=i;
-     var head=new DockPanel{Height=36,Background=Ui.Glass};
-     var tools=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,6,0),Visibility=sundayView?Visibility.Collapsed:Visibility.Visible};DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);songTools.Add(tools);tools.Children.Add(IconButton("\uE70F","Edit "+o.Title,()=>EditVisualCue(((CueCard)cueCards[at]).Cue)));tools.Children.Add(IconButton("\uE8D2","Reflow "+o.Title,()=>{RequireEditing();OpenReflowMode(doc.Library.FirstOrDefault(p=>p.Id==o.Presentation));}));
-     var details=new Grid{Margin=new Thickness(10,0,8,0)};
+     var head=new DockPanel{Height=HeaderSpace,Margin=new Thickness(CardGap,2,CardGap,0)};
+     var tools=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,
+       Margin=new Thickness(8,0,0,0),Visibility=sundayView?Visibility.Collapsed:Visibility.Visible};
+     DockPanel.SetDock(tools,Dock.Right);head.Children.Add(tools);songTools.Add(tools);
+     tools.Children.Add(IconButton("\uE70F",T("Edit")+" "+o.Title,()=>EditVisualCue(((CueCard)cueCards[at]).Cue),14));
+     tools.Children.Add(IconButton("\uE8D2",T("Reflow")+" "+o.Title,()=>{RequireEditing();OpenReflowMode(doc.Library.FirstOrDefault(p=>p.Id==o.Presentation));},14));
+     var details=new Grid{Margin=new Thickness(2,0,0,0)};
      details.ColumnDefinitions.Add(new(){Width=new GridLength(3,GridUnitType.Star)});
      details.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
      details.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-     var name=new TextBlock{Text=o.Title,ToolTip=o.Title,FontWeight=FontWeights.SemiBold,FontSize=15,FontFamily=Ui.Display,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+     var name=new TextBlock{Text=o.Title,ToolTip=o.Title,FontWeight=FontWeights.SemiBold,FontSize=18,FontFamily=Ui.Display,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
      details.Children.Add(name);
-     var context=new TextBlock{FontSize=12,Foreground=TextMuted,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(10,0,0,0)};
+     var context=new TextBlock{FontSize=13,Foreground=TextMuted,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(10,0,0,0)};
      Grid.SetColumn(context,1);details.Children.Add(context);
-     var hint=Small("",12);hint.Margin=new Thickness(14,0,0,0);Grid.SetColumn(hint,2);details.Children.Add(hint);
-     cueHeadings.Add(new CueHeading(i,context,hint,details.ColumnDefinitions[1]));
+     var hint=Small("",13);hint.Margin=new Thickness(14,0,0,0);Grid.SetColumn(hint,2);details.Children.Add(hint);
+     cueHeadings.Add(new CueHeading(i,context,hint,details.ColumnDefinitions[1],head));
      head.Children.Add(details);groupStack.Children.Add(head);
-     row=new WrapPanel{Margin=new Thickness(CardGap,CardGap,0,2)};groupStack.Children.Add(row);
+     row=new WrapPanel{Margin=new Thickness(CardGap,2,0,0)};groupStack.Children.Add(row);
     }
     if(!reuse.Remove(KeyOf(o),out var card)){card=NewCard();Bind(card,o,i);}
     else if(!Same(card.Cue,o)||card.Index!=i)Bind(card,o,i);else card.Cue=o;
     card.Width=width;card.Height=height;row!.Children.Add(card);cueCards.Add(card);
    }
-   if(sequence.Count==0)groupStack.Children.Add(new TextBlock{Text=browsing?"This presentation has no slides.":"Nothing in this service yet. Add a song from the library to begin.",Foreground=TextMuted,FontSize=14,Margin=new Thickness(8,24,8,0),TextWrapping=TextWrapping.Wrap});
+   if(sequence.Count==0)ShowEmptyCues();
   }
-  RefreshCueHeadings();
+  RefreshCueHeadings();FindOrderHeading();
   serviceLine.Show(sequence,c=>ToneOr(c,"#5F7185").Color);QueueRealize();Draw();
+ }
+
+ void ShowEmptyCues(){
+  var box=new StackPanel{Margin=new Thickness(12,20,12,8),HorizontalAlignment=HorizontalAlignment.Center};
+  var entry=OrderEntry();var song=doc.Library.FirstOrDefault(p=>p.Id==entry?.PresentationId);
+  bool emptyOrder=!browsing&&song is {Groups.Length:>0};
+  string title=emptyOrder?"Empty arrangement":browsing?"No slides in this presentation":"No slides in this service";
+  var label=Ui.Words(title,17,Ui.Text,true);
+  label.HorizontalAlignment=HorizontalAlignment.Center;box.Children.Add(label);
+  var action=emptyOrder?Mini("Groups and arrangements…",()=>GroupEditor(song!,entry)):
+    browsing?Mini("Add slide",AddSlide):
+    doc.Library.Length==0?Mini("New presentation…",NewPresentation):Mini("Find a presentation",()=>{ShowLibraryDetail();searchBox.Focus();});
+  action.Margin=new Thickness(0,10,0,0);action.MinHeight=32;
+  action.Visibility=sundayView?Visibility.Collapsed:Visibility.Visible;songTools.Add(action);
+  box.Children.Add(action);groupStack.Children.Add(box);
  }
  static double Luminance(Brush b){if(b is not SolidColorBrush{Color:var c})return 0;static double f(byte v){double x=v/255d;return x<=.04045?x/12.92:Math.Pow((x+.055)/1.055,2.4);}return .2126*f(c.R)+.7152*f(c.G)+.0722*f(c.B);}
  static bool Same(Occurrence a,Occurrence b)=>ReferenceEquals(a.Cue,b.Cue)&&a.Title==b.Title&&a.Section==b.Section&&a.Color==b.Color&&a.Key==b.Key&&a.Pace==b.Pace&&a.Capo==b.Capo;
@@ -91,54 +143,160 @@ public partial class MainWindow{
  bool realizeQueued;
  void QueueRealize(){if(realizeQueued)return;realizeQueued=true;Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{realizeQueued=false;RealizeVisible();}));}
  CueCard NewCard(){
-  var card=new CueCard{FocusVisualStyle=(Style)this.FindResource("OperatorFocus"),Background=Ui.Deep,Margin=new Thickness(0,0,CardGap,CardGap),BorderThickness=new Thickness(2),BorderBrush=Brushes.Transparent,Cursor=Cursors.Hand,CornerRadius=new CornerRadius(4)};
+  var card=new CueCard{FocusVisualStyle=(Style)this.FindResource("OperatorFocus"),Background=Brushes.Transparent,Margin=new Thickness(0,0,CardGap,CardGap),BorderThickness=new Thickness(2),BorderBrush=Brushes.Transparent,Cursor=Cursors.Hand,CornerRadius=new CornerRadius(3),SnapsToDevicePixels=true};
   card.Take=()=>Attempt(()=>ManualTake(card.Index));SetupCueDrag(card);
-  card.MouseEnter+=(_,_)=>{if(card.Face!=null)card.Face.Alive=true;if(card.BorderBrush==card.Edge)card.BorderBrush=Tone("#C3CAD6");};card.MouseLeave+=(_,_)=>{if(card.Face!=null)card.Face.Alive=false;if(card.Index<cueCards.Count)StyleCard(card,engine.State);};
+  card.MouseEnter+=(_,_)=>{if(card.Face!=null)card.Face.Alive=true;if(card.BorderBrush==card.Edge)card.BorderBrush=Ui.Soft;};card.MouseLeave+=(_,_)=>{if(card.Face!=null)card.Face.Alive=false;if(card.Index<cueCards.Count)StyleCard(card,engine.State);};
   // The menu is built when asked for: 400 slides would otherwise carry 400 hidden menus.
   card.ContextMenu=new ContextMenu();card.ContextMenuOpening+=(_,e)=>{if(sundayView){e.Handled=true;return;}
-   Attempt(()=>{if(ChosenSlides() is {Length:>1} many&&Chosen(card))FillManyMenu((ContextMenu)card.ContextMenu,many);else FillCueMenu((ContextMenu)card.ContextMenu,card.Cue,card.Index);});
+   Attempt(()=>FillCardMenu(card,card.ContextMenu));
   };return card;
  }
  /// <summary>Brings a slide into view without taking it.</summary>
- void ShowSlide(int index){if(index<0||index>=cueCards.Count)return;ScrollToBlock(index);var card=(CueCard)cueCards[index];Realize(card);groupStack.UpdateLayout();card.BringIntoView(new Rect(0,-30,Math.Max(1,card.ActualWidth),CardHeight*1.9));}
+ void ShowSlide(int index){
+  if(index<0||index>=cueCards.Count)return;
+  ScrollToBlock(index);
+  SeeCue((CueCard)cueCards[index]);
+ }
+ void SeeCue(CueCard card){
+  Realize(card);
+  double height=card.Height;
+  double room=Math.Max(0,(cueScroll?.ViewportHeight??0)-height);
+  double above=Math.Min(HeaderSpace+2,room/2);
+  double below=Math.Min(height+CardGap,room-above);
+  card.BringIntoView(new Rect(0,-above,Math.Max(1,card.Width),height+above+below));
+ }
  void Bind(CueCard card,Occurrence o,int index){
   if(card.Realized)ReleasePreview(card);
-  card.Cue=o;card.Index=index;card.Tag=index;card.Edge=Brushes.Transparent;
-  AutomationProperties.SetName(card,$"Slide {index+1}: {o.Title}, {o.Section}, {o.Cue.Name}{(o.Cue.Disabled?", turned off":"")}");AutomationProperties.SetHelpText(card,"Press Enter or Space to take this slide to its assigned output.");
+  card.Cue=o;card.Index=index;card.Tag=index;card.Edge=tableView?Brushes.Transparent:Ui.House;
+  card.CaptionHeight=tableView?0:CaptionSpace;
+  var help=new List<string>{T(o.Cue.Disabled?"Slide turned off":"Press Enter or Space to take this slide to its assigned output.")};
+  if(o.Cue.Follow is {} follow)help.Add($"Advances after {follow.Seconds:0.#} seconds when armed.");
+  if(o.Cue.Actions.Length>0)help.Add($"{o.Cue.Actions.Length} cue action(s).");
+  if(!string.IsNullOrWhiteSpace(o.Cue.Notes))help.Add(T("Has notes"));
+  if(o.Cue.Hotkey is string hot)help.Add(T("Hot key")+" "+hot);
+  AutomationProperties.SetName(card,$"{T("Slide")} {index+1}: {o.Title}, {CueName(o)}{(o.Cue.Disabled?", "+T("Slide turned off"):"")}");
+  AutomationProperties.SetHelpText(card,string.Join(" ",help));
+  AutomationProperties.SetAcceleratorKey(card,o.Cue.Hotkey??"");
  }
- // Cue colors belong to the service. Keep bright custom colors readable behind text.
- static SolidColorBrush CueTone(SolidColorBrush color){
-  var tint=Hush(color,.46);
-  return Luminance(tint)>.145?Hush(color,.28):tint;
+
+ // Group colors carry the arrangement through every view. Keep authored RGB
+ // values intact and choose the higher-contrast foreground for each fill.
+ internal static SolidColorBrush CueInk(SolidColorBrush color){
+  // White wins below the crossover (1.05 / (L + .05) > (L + .05) / .05).
+  return Luminance(color)<.17913?Brushes.White:Brushes.Black;
  }
+
  static string CueName(Occurrence o){
   var title=o.Cue.Name.Trim();var section=o.Section.Trim();
   if(title.Length==0)return section;
   if(section.Length==0||title.StartsWith(section,StringComparison.CurrentCultureIgnoreCase))return title;
   if(section.StartsWith(title,StringComparison.CurrentCultureIgnoreCase))return section;
-  return section+"   "+title;
+  return section+" "+title;
+ }
+ // A single caption layout for slides, large type and the outline. On a small
+ // tile, keep the state and key visible and fold extra cues into a details icon.
+ FrameworkElement CueCaption(CueCard card,Occurrence o){
+  var row=new DockPanel{Height=card.CaptionHeight>0?card.CaptionHeight:26,SnapsToDevicePixels=true};
+  var group=ToneOr(o.Color,"#4A4A50");
+  var slide=o.Cue.Color==null?group:ToneOr(o.Cue.Color,"#4A4A50");
+  var ink=CueInk(group);
+  var status=card.Tag1=Small("",12,Ui.Sky);status.FontWeight=FontWeights.SemiBold;
+  // Give operational colors a constant background even with bright custom sections.
+  // A collapsed status contributes no width, including its text margins.
+  status.Visibility=Visibility.Collapsed;status.Margin=new Thickness(5,0,5,0);
+  var state=new Border{Background=Ui.House,Child=status};
+  DockPanel.SetDock(state,Dock.Right);row.Children.Add(state);
+  var chosen=card.SelectedMark=Icon("\uE73E",13,ink);
+  chosen.Margin=new Thickness(0,0,5,0);chosen.Visibility=Visibility.Collapsed;
+  chosen.ToolTip=T("Selected");DockPanel.SetDock(chosen,Dock.Right);row.Children.Add(chosen);
+  if(!string.IsNullOrWhiteSpace(o.Cue.Hotkey)){
+   var key=Small("",12,ink);key.Text=o.Cue.Hotkey;key.MaxWidth=32;
+   var cap=new Border{BorderBrush=ink,BorderThickness=new Thickness(1),
+     Padding=new Thickness(3,0,3,0),Margin=new Thickness(0,0,5,0),Child=key,VerticalAlignment=VerticalAlignment.Center,
+     ToolTip=T("Hot key")+" "+o.Cue.Hotkey};
+   DockPanel.SetDock(cap,Dock.Right);row.Children.Add(cap);
+  }
+  var cue=o.Cue;
+  if(cue.Follow!=null||cue.Actions.Length>0||!string.IsNullOrWhiteSpace(cue.Notes)){
+   var flags=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+   void flag(string icon,string tip){
+    var mark=Icon(icon,12,ink);mark.ToolTip=tip;mark.Margin=new Thickness(0,0,6,0);flags.Children.Add(mark);
+   }
+   if(cue.Follow is {} follow)flag("\uE916",$"Advances after {follow.Seconds:0.#} seconds when armed.");
+   if(cue.Actions.Length>0)flag("\uE945",$"{cue.Actions.Length} cue action(s).");
+   if(!string.IsNullOrWhiteSpace(cue.Notes))flag("\uE70B",T("Has notes"));
+   DockPanel.SetDock(flags,Dock.Right);row.Children.Add(flags);
+   if(flags.Children.Count==1&&cue.Hotkey!=null){
+    void fitSingle(double w)=>flags.Visibility=w>=163?Visibility.Visible:Visibility.Collapsed;
+    fitSingle(card.Width);row.SizeChanged+=(_,e)=>fitSingle(e.NewSize.Width);
+   }else if(flags.Children.Count>1){
+    var summary=Icon("\uE946",13,ink);summary.Margin=new Thickness(0,0,5,0);
+    summary.ToolTip=string.Join("\n",flags.Children.OfType<TextBlock>().Select(x=>x.ToolTip));
+    DockPanel.SetDock(summary,Dock.Right);row.Children.Add(summary);
+    void fit(double w){
+     bool tight=w<(cue.Hotkey!=null?164:140)+18*flags.Children.Count;
+     flags.Visibility=tight?Visibility.Collapsed:Visibility.Visible;
+     summary.Visibility=tight&&w>=(cue.Hotkey==null?135:165)?Visibility.Visible:Visibility.Collapsed;
+    }
+    fit(card.Width);row.SizeChanged+=(_,e)=>fit(e.NewSize.Width);
+   }
+  }
+  // A per-slide color belongs to its number. Keep the section color behind
+  // the name so a custom cue still has an unambiguous home in the arrangement.
+  var number=card.NumberLabel=Small((card.Index+1).ToString(),12,CueInk(slide));
+  number.FontWeight=FontWeights.SemiBold;number.TextTrimming=TextTrimming.None;
+  number.TextAlignment=TextAlignment.Center;number.VerticalAlignment=VerticalAlignment.Center;
+  var cell=new Border{Background=slide,Padding=new Thickness(6,0,5,0),Child=number};
+  DockPanel.SetDock(cell,Dock.Left);row.Children.Add(cell);
+  var label=card.NameLabel=Small("",13,ink);label.Text=CueName(o);
+  label.FontWeight=FontWeights.SemiBold;label.Margin=new Thickness(slide.Color==group.Color?2:6,0,5,0);
+  row.Children.Add(label);
+  row.ToolTip=label.Text+"\n"+AutomationProperties.GetHelpText(card);
+  // Full-width, square join with the preview. Only a custom number overrides the section fill.
+  return card.GroupLabel=new Border{Background=group,Child=row,SnapsToDevicePixels=true};
  }
  void Realize(CueCard card){
-  if(card.Realized)return;card.Realized=true;var o=card.Cue;var color=ToneOr(o.Cue.Color??o.Color,"#4A4A50");var body=new DockPanel();
-  // Scripture search results also use CueCard, but live outside the service scroller.
-  if(card.Parent is WrapPanel row&&ReferenceEquals(row.Parent,groupStack))activePreviews.Add(card);
-  var foot=new DockPanel{Height=24};card.Foot=new Border{Child=foot,Tag=CueTone(color)};
-  var number=Small((card.Index+1).ToString(),12,TextMain);number.FontWeight=FontWeights.SemiBold;number.Margin=new Thickness(8,0,10,0);DockPanel.SetDock(number,Dock.Left);foot.Children.Add(number);
-  var label=new TextBlock{Text=CueName(o),FontSize=12,Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,0,8,0)};
-  foot.Children.Add(label);foot.ToolTip=label.Text;DockPanel.SetDock(card.Foot,Dock.Bottom);body.Children.Add(card.Foot);
-  var corner=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,4,4,0)};
-  void badge(string glyph,string tip){var i=Icon(glyph,10,TextMain);i.ToolTip=tip;corner.Children.Add(new Border{Background=Tone("#B0202022"),CornerRadius=new CornerRadius(3),Padding=new Thickness(3),Margin=new Thickness(3,0,0,0),Child=i});}
-  if(o.Cue.Follow!=null)badge("\uE916",$"Advances after {o.Cue.Follow.Seconds:0.#} seconds when armed");if(o.Cue.Actions.Length>0)badge("\uE945",$"{o.Cue.Actions.Length} cue action(s)");if(!string.IsNullOrWhiteSpace(o.Cue.Notes))badge("\uE70B","Has notes");
-  card.Tag1=new TextBlock{FontSize=11,FontWeight=FontWeights.SemiBold,Padding=new Thickness(6,1,6,2),Margin=new Thickness(3,0,0,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed};corner.Children.Add(card.Tag1);
-  var face=new Grid();FrameworkElement? key=null;if(o.Cue.Hotkey is string hot)key=new Border{Background=Tone("#E6EDF6"),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,0,4,1),Margin=new Thickness(4,4,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,ToolTip="Hot key "+hot,Child=new TextBlock{Text=hot,FontSize=11,Foreground=Brushes.Black}};
-  if(easyView)face.Children.Add(new TextBlock{Text=string.Join("\n",o.Cue.Visual.Elements.Where(PublicCueWords).Select(x=>x.Value)),Foreground=TextMain,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=tableView?13:16,TextAlignment=tableView?TextAlignment.Left:TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,3,8,3)});
-  else{var surface=card.Face=new Surface{Checker=true};surface.Preview(o.Cue,o);face.Children.Add(surface);}
-  if(key!=null)face.Children.Add(key);face.Children.Add(corner);body.Children.Add(face);
-  body.SizeChanged+=(_,e)=>body.Clip=new RectangleGeometry(new Rect(e.NewSize),2,2);card.Child=body;StyleCard(card,engine.State);
+  if(card.Realized)return;
+  card.Realized=true;var o=card.Cue;
+  // Scripture search results also use CueCard, outside the service scroller.
+  bool serviceCard=card.Parent is WrapPanel row&&ReferenceEquals(row.Parent,groupStack);
+  if(serviceCard)activePreviews.Add(card);
+  bool outline=tableView&&serviceCard;
+  card.CaptionHeight=outline?0:serviceCard?CaptionSpace:20;
+  var body=new DockPanel();
+  var caption=CueCaption(card,o);DockPanel.SetDock(caption,outline?Dock.Top:Dock.Bottom);
+  body.Children.Add(caption);
+  if(easyView&&serviceCard){
+   string words=string.Join("\n",o.Cue.Visual.Elements.Where(PublicCueWords).Select(x=>x.Value));
+   var text=new TextBlock{
+    Text=outline?words.Replace("\r","").Replace('\n',' '):words,
+    Foreground=outline?Ui.Soft:Ui.Text,FontSize=outline?14:18,
+    TextWrapping=outline?TextWrapping.NoWrap:TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,
+    TextAlignment=outline?TextAlignment.Left:TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
+    Margin=outline?new Thickness(8,0,8,3):new Thickness(10,4,10,4)
+   };
+   card.ContentPreview=text;
+   if(outline){
+    body.Children.Add(text);
+    card.Child=new Rounded(body,Ui.House,2){BorderThickness=new Thickness(0)};
+   }else{
+    body.Children.Add(new Border{Child=text,Background=Ui.Panel});
+    card.Child=new Rounded(body,Ui.Panel,2){BorderThickness=new Thickness(0)};
+   }
+  }else{
+   // Keep the actual vector surface all the way to the monitor's pixel grid.
+   var surface=card.Face=new Surface{Checker=true,SnapsToDevicePixels=true};
+   DesignPreview.Quality(surface);
+   card.ContentPreview=surface;surface.Preview(o.Cue,o);
+   body.Children.Add(surface);
+   card.Child=new Rounded(body,Brushes.Black,2){BorderThickness=new Thickness(0)};
+  }
+  if(serviceCard)StyleCard(card,engine.State);
  }
  void ReleasePreview(CueCard card){
   activePreviews.Remove(card);card.Face?.StopRenderingTimers();card.Child=null;
-  card.Face=null;card.Tag1=null;card.Foot=null;card.Held=null;card.Realized=false;card.FooterState=-1;
+  card.Face=null;card.ContentPreview=null;card.GroupLabel=null;card.Tag1=card.NameLabel=card.NumberLabel=card.SelectedMark=null;
+  card.Held=null;card.Realized=false;card.Marked=false;card.FooterState=-1;
  }
  // Keep one viewport of thumbnails ahead. Keep the lightweight focus and automation
  // targets for every slide, but retire old surfaces two viewports away to avoid churn.
@@ -164,27 +322,48 @@ public partial class MainWindow{
    if(y+c.ActualHeight<top-margin||y>bottom+margin)ReleasePreview(c);
   }
  }
- void ResizeCards(){double w=CardWidth,h=CardHeight;foreach(var c in cueCards){c.Width=w;c.Height=h;}QueueRealize();}
+ void ResizeCards(){
+  double w=CardWidth,h=CardHeight;
+  foreach(var c in cueCards){if(c.Width!=w)c.Width=w;if(c.Height!=h)c.Height=h;}
+  QueueRealize();
+ }
  void ScrollToBlock(int index){
   if(cueScroll==null||index<0||index>=cueCards.Count||cueCards[index].Parent is not WrapPanel panel)return;groupStack.UpdateLayout();
-  double y=VisualTreeHelper.GetOffset(panel).Y;cueScroll.ScrollToVerticalOffset(Math.Max(0,y-36));
+  double y=VisualTreeHelper.GetOffset(panel).Y;cueScroll.ScrollToVerticalOffset(Math.Max(0,y-HeaderSpace-2));
  }
  bool IsLive(Occurrence o,int index,int cursor,Occurrence? live)=>Destinations.Same(o,engine.Located(live));
  void StyleCard(CueCard card,Snapshot s){
   var o=card.Cue;int i=card.Index,cursor=engine.Cursor;bool visible=!s.AudienceBlack;
   bool main=visible&&s.Layers.ContainsKey(Plane.Slide)&&IsLive(o,i,cursor,s.Current),announce=visible&&s.Layers.ContainsKey(Plane.Announcement)&&IsLive(o,i,cursor,s.AnnouncementCurrent);
-  bool next=(cursor>=0||engine.BetweenGroups)&&i==engine.NextIndex;var border=announce?Good:main?Accent:chosenSlides.Count>0&&Chosen(card)?Brushes.White:i==cursor?FocusBlue:card.IsMouseOver?Tone("#C3CAD6"):card.Edge;
-  double opacity=o.Cue.Disabled?.42:1;if(card.Opacity!=opacity)card.Opacity=opacity;if(card.BorderBrush!=border)card.BorderBrush=border;
-  // Binding a new footer resets its state. For an ordinary take only old/new
-  // LIVE and NEXT labels need any text, color or visibility property changes.
+  bool next=(cursor>=0||engine.BetweenGroups||s.Current==null)&&
+    (engine.LooseLive?ReferenceEquals(o,s.Next):i==engine.NextIndex);
+  bool chosen=chosenSlides.Count>0&&Chosen(card);
+  var border=announce?Good:main?Accent:chosen?Brushes.White:i==cursor?FocusBlue:card.IsMouseOver?Ui.Soft:card.Edge;
+  double opacity=o.Cue.Disabled&&!main&&!announce ? .58:1;
+  // An off cue dims the picture only. Its section code and Off label retain
+  // their original color and contrast on the operator desk.
+  if(card.ContentPreview is {} preview&&preview.Opacity!=opacity)preview.Opacity=opacity;
+  if(card.BorderBrush!=border)card.BorderBrush=border;
+  // A draft rebind clears the state. Ordinary takes touch only changed labels.
   int footer=announce?4:main?3:o.Cue.Disabled?2:next?1:0;
-  if(!card.Realized||card.FooterState==footer)return;card.FooterState=footer;
-  if(card.Foot is{Child:DockPanel words} foot){bool on=main||announce;foot.Background=on?border:(Brush)foot.Tag;foreach(var w in words.Children.OfType<TextBlock>())w.Foreground=on?Tone("#1C1206"):Brushes.White;}
-  if(card.Tag1 is TextBlock t){t.Text=main||announce?LiveLabel:o.Cue.Disabled?T("Off"):next?T("Next"):"";t.Background=announce?Good:main?Accent:Tone("#EA161B22");t.Foreground=main||announce?Brushes.Black:TextMain;t.Visibility=t.Text==""?Visibility.Collapsed:Visibility.Visible;}
+  if(!card.Realized||card.FooterState==footer&&card.Marked==chosen)return;
+  card.FooterState=footer;card.Marked=chosen;
+  Brush ink=announce?Good:main?Accent:next?Ui.Sky:Ui.Soft;
+  if(card.SelectedMark!=null)card.SelectedMark.Visibility=chosen?Visibility.Visible:Visibility.Collapsed;
+  if(card.Tag1 is TextBlock t){
+   t.Text=main||announce?LiveLabel:o.Cue.Disabled?T("Off"):next?T("Next"):"";
+   t.Foreground=ink;t.Visibility=t.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+  }
  }
  void SyncCueBorders(Snapshot s){
   if(cueCards.Count!=engine.Sequence.Count)return;foreach(CueCard c in cueCards)StyleCard(c,s);SyncOrderStrip();
-  // Keep the live slide in view, but only when it moves, so browsing ahead is never interrupted.
-  int cursor=engine.Cursor;var entry=s.Current?.Entry;if(cursor!=followedCursor||entry!=followedEntry){bool moved=followedCursor>=0||cursor>=0;followedCursor=cursor;followedEntry=entry;if(moved&&cursor>=0&&cursor<cueCards.Count){var card=cueCards[cursor];Realize((CueCard)card);card.BringIntoView(new Rect(0,-30,Math.Max(1,card.ActualWidth),CardHeight*1.9));}}
+  // Follow a take or a cut once. Repainting the output or a timer cannot pull
+  // the operator away from a group they deliberately browsed ahead to inspect.
+  int cursor=engine.BetweenGroups?engine.NextIndex:engine.Cursor;
+  var entry=s.Current?.Entry;
+  if(cursor==followedCursor&&entry==followedEntry&&followedCut==engine.BetweenGroups)return;
+  followedCursor=cursor;followedEntry=entry;followedCut=engine.BetweenGroups;
+  ClearOrderLocation();
+  if(cursor>=0&&cursor<cueCards.Count)SeeCue((CueCard)cueCards[cursor]);
  }
 }

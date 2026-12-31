@@ -30,7 +30,7 @@ public sealed partial class VisualEditor{
   TextBox box(string name,int value){var column=new StackPanel{Margin=new Thickness(4)};column.Children.Add(Label(name));var b=new TextBox{Text=(value/1000d).ToString("0.###",CultureInfo.InvariantCulture)};AutomationProperties.SetName(b,name);column.Children.Add(b);row.Children.Add(column);return b;}
   var left=box("Left trim %",initial.Left);var top=box("Top trim %",initial.Top);var right=box("Right trim %",initial.Right);var bottom=box("Bottom trim %",initial.Bottom);
   var flags=new WrapPanel{Margin=new Thickness(-4,8,0,0)};panel.Children.Add(flags);var horizontal=new CheckBox{Content="Flip horizontally",IsChecked=image.FlipHorizontal,Foreground=Brushes.White,Margin=new Thickness(4)};var vertical=new CheckBox{Content="Flip vertically",IsChecked=image.FlipVertical,Foreground=Brushes.White,Margin=new Thickness(4)};flags.Children.Add(horizontal);flags.Children.Add(vertical);
-  var message=Label("");message.TextWrapping=TextWrapping.Wrap;message.Foreground=Ui.Bad;AutomationProperties.SetLiveSetting(message,AutomationLiveSetting.Polite);panel.Children.Add(message);
+  var message=Label("");message.TextWrapping=TextWrapping.Wrap;message.Foreground=Ui.Bad;LiveRegions.Region(message);panel.Children.Add(message);
   Element? candidate=null;Button? apply=null;
   int percent(TextBox field){if(!double.TryParse(field.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var v)||!double.IsFinite(v)||v<0||v>99)throw new InvalidOperationException("Enter a trim from 0 to 99 percent.");return (int)Math.Round(v*1000);}
   void redraw(){

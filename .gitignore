@@ -4,12 +4,14 @@ obj/
 *.exe
 *.dll
 *.pdb
+*_wpftmp.csproj
 *.user
 *.zip
 out/
 .vs/
 Recovery/
 Preferences/
+Logs/
 ImportedMedia/
 Scripture/
 Team/

@@ -24,7 +24,7 @@ public static class RecoverySafetyTests{
   need(!File.Exists(first),"per-session rolling retention removes only older valid generated snapshot");
   var old=store.Catalog().Entries.Single(e=>e.Path==legacy);need(old.Legacy&&store.Open(old).Descriptor.Playlist==doc.Playlists[0].Id,"legacy recovery remains openable");
   var fake=item with{Path=source};rejection=false;try{store.Open(fake);}catch(InvalidDataException){rejection=true;}need(rejection&&WorkspaceFiles.Hash(source)==saved.Hash,"recovery cannot read arbitrary saved file as generation");
-  var oversized=Path.Combine(root,"20990101-010101-0000000-"+Guid.NewGuid()+"-"+Guid.NewGuid()+".recovery2.json");using(var stream=File.Create(oversized))stream.SetLength(28_000_001);
+  var oversized=Path.Combine(root,"20990101-010101-0000000-"+Guid.NewGuid()+"-"+Guid.NewGuid()+".recovery2.json");using(var stream=File.Create(oversized))stream.SetLength(88_000_001);
   need(store.Catalog().Skipped==2&&File.Exists(oversized)&&store.Latest()?.Path==latest,"oversized generation rejected before allocation");
   bool badContext=false;try{store.Checkpoint(doc,new(Guid.NewGuid(),Guid.NewGuid()));}catch(InvalidDataException){badContext=true;}need(badContext,"invalid recovery playlist rejected");
   foreach(var p in Directory.EnumerateFiles(root)){File.Delete(p);}Directory.Delete(root);

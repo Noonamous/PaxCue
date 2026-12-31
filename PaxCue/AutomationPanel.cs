@@ -67,7 +67,10 @@ public partial class MainWindow{
  void ManualPrevious(){PauseForManual();engine.Previous();}
  void ManualBlack(){PauseForManual();autoFollow.Disarm("Auto-advance stopped (blackout)");deviceRouter.Disarm();engine.Blackout();}
  void ManualClear(){PauseForManual();autoFollow.Disarm("Auto-advance stopped (slide clear)");engine.Execute(new CueAction(ActionKind.ClearPlanes,Plane.Slide));}
- void StopAutomation(){pendingRecording=pendingStream=0;mtcChase=false;runner?.Stop();calendarArmed=false;autoFollow.Disarm();UpdateAutoFollowLabel();}
+ /// <summary>The operator's own stop, or a fault. A recording or stream that a slide asked for and that has not begun does not begin either.</summary>
+ void StopAutomation(){pendingRecording=pendingStream=0;StopTimelines();}
+ /// <summary>For another list, an edit or a slide: what runs by itself would go on at the wrong place. A recording or stream that a slide asked for has nothing to do with that.</summary>
+ void StopTimelines(){mtcChase=false;runner?.Stop();calendarArmed=false;autoFollow.Disarm();UpdateAutoFollowLabel();}
  void RefreshSearch(){
   if(refreshing)return;var selected=Song(library.SelectedItem)?.Id;var items=FilteredLibrary();library.ItemsSource=SongRows(items);ShowLibraryCount(items.Length);SelectSong(selected);
  }
@@ -76,20 +79,26 @@ public partial class MainWindow{
   var opened=doc;var service=opened.Playlists.Single(p=>p.Id==playlist);
   var available=(opened.Timelines??[]).Where(t=>t.Playlist==service.Id).ToArray();
   var source=AutomationCues(opened,service);
-  var panel=new StackPanel{Margin=new Thickness(18,8,18,14)};var w=Dialog("Timeline builder",panel,814,586);
+  var panel=new StackPanel{Margin=new Thickness(20,8,20,16)};
+  var w=Dialog("Timeline builder",panel,932,690);
+  w.MinWidth=Math.Min(760,SystemParameters.WorkArea.Width);
+  var scale=new MarkerScale();
+  var cueByPointer=source.ToDictionary(r=>CuePointer.From(r.Cue),r=>r.Cue);
+  var colors=cueByPointer.ToDictionary(p=>p.Key,p=>p.Value.Color);
   var status=ProductionStatus();var select=new ComboBox{ItemsSource=new[]{T("New timeline")}.Concat(available.Select(t=>t.Name)).ToArray()};
-  var name=new TextBox();var duration=new TextBox();
+  OperatorField(select);
+  var name=OperatorField(new TextBox());var duration=OperatorField(new TextBox());
   var loop=new CheckBox{Content=T("Repeat timeline"),Foreground=TextMain,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,0,0)};
   var settings=new DockPanel();DockPanel.SetDock(loop,Dock.Right);settings.Children.Add(loop);settings.Children.Add(ProductionField(duration,"Duration in seconds"));
   if(available.Length>0)panel.Children.Add(ProductionPair("Timeline",select,"Name",name));
   else{panel.Children.Add(Label("Name"));panel.Children.Add(ProductionField(name,"Name"));}
-  var list=ProductionField(new ListBox{Height=220,BorderThickness=new Thickness(0),Background=Base},"Markers");
+  var list=ProductionField(new ListBox{Height=182},"Markers");ScheduleList(list);
   var empty=Note("Add a slide or macro at the time it should run.");
   var at=ProductionField(new TextBox{Text="0"},"Marker time in seconds");
   var pick=ProductionField(new ComboBox{ItemsSource=source.Select(row=>row.Label).ToArray(),SelectedIndex=source.Length>0?0:-1},"Slide");
   var macros=ProductionField(new ComboBox{ItemsSource=opened.Macros,DisplayMemberPath="Name",SelectedIndex=opened.Macros.Length>0?0:-1},"Macro");
   var events=new List<TimelineEvent>();ShowTimeline? original=null;Guid id=Guid.NewGuid();bool filling=false,dirty=false;
-  var confirm=new CheckBox{Content=T("Allow live playback"),Foreground=Warn,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,4)};
+  var confirm=new CheckBox{Content=T("Allow live playback"),Foreground=Ui.Text,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,4)};
   Button reset=null!,remove=null!,update=null!;
   var run=ProductionButton("Save and run",status,()=>save(true));
   var saveOnly=Primary(ProductionButton("Save timeline",status,()=>save(false)));
@@ -126,7 +135,14 @@ public partial class MainWindow{
    if(filling)return;dirty=true;confirm.IsChecked=false;status.Text="";actions();
   }
   void redraw(Guid? selected=null){
-   events=events.OrderBy(e=>e.At).ToList();list.ItemsSource=events.Select(e=>$"{AutomationSeconds(e.At)} s   {e.Label}").ToArray();
+   events=events.OrderBy(e=>e.At).ToList();
+   scale.SetPoints(events,colors);
+   list.ItemsSource=events.Select(e=>{
+    var target=e.Take==null?null:cueByPointer.GetValueOrDefault(e.Take);
+    string detail=target==null?T(e.Take==null?"Macro":"Slide")
+     :string.Join("   ",new[]{target.Section,target.Cue.Name}.Where(s=>!string.IsNullOrWhiteSpace(s)).Distinct());
+    return new ScheduleItem(AutomationSeconds(e.At)+" s",e.At>=60?AutomationClock(e.At):"",e.Label,detail,target?.Color);
+   }).ToArray();
    empty.Visibility=events.Count==0?Visibility.Visible:Visibility.Collapsed;
    list.SelectedIndex=events.FindIndex(e=>e.Id==selected);if(list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);actions();
   }
@@ -157,24 +173,45 @@ public partial class MainWindow{
    }
    if(play)StartTimeline(t);w.Close();
   }
-  list.SelectionChanged+=(_,_)=>{if(list.SelectedIndex>=0&&list.SelectedIndex<events.Count)at.Text=AutomationSeconds(events[list.SelectedIndex].At);actions();};
+  list.SelectionChanged+=(_,_)=>{
+   if(list.SelectedIndex>=0&&list.SelectedIndex<events.Count)at.Text=AutomationSeconds(events[list.SelectedIndex].At);
+   scale.SelectMarker(list.SelectedIndex);
+   if(list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);
+   actions();
+  };
+  duration.TextChanged+=(_,_)=>scale.SetLength(duration.Text);
   at.TextChanged+=(_,_)=>{if(!filling){confirm.IsChecked=false;actions();}};
   at.KeyDown+=(_,e)=>{if(e.Key==Key.Enter&&update.IsEnabled){e.Handled=true;update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
   select.SelectionChanged+=(_,_)=>load();name.TextChanged+=(_,_)=>changed();duration.TextChanged+=(_,_)=>changed();loop.Click+=(_,_)=>changed();confirm.Click+=(_,_)=>actions();
-  var columns=new Grid();columns.ColumnDefinitions.Add(new());columns.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});
-  var left=new StackPanel{Margin=new Thickness(0,0,12,0)};columns.Children.Add(left);
-  var right=new StackPanel{Margin=new Thickness(12,0,0,0)};Grid.SetColumn(right,1);columns.Children.Add(right);
-  left.Children.Add(Heading("Markers"));left.Children.Add(AutomationList(list,empty));left.Children.Add(ProductionActions(remove));
+  OperatorField(at);OperatorField(pick);OperatorField(macros);
+  var columns=new Grid{Margin=new Thickness(0,16,0,12)};
+  columns.ColumnDefinitions.Add(new(){Width=new GridLength(1.12,GridUnitType.Star)});
+  columns.ColumnDefinitions.Add(new());
+  var left=new StackPanel();
+  var markers=OperatorPane(left);
+  markers.Margin=new Thickness(0,0,20,0);
+  columns.Children.Add(markers);
+  left.Children.Add(ScheduleHeading("Markers",remove));
+  left.Children.Add(scale);
+  left.Children.Add(AutomationList(list,empty));
+  var right=new StackPanel();
+  Grid.SetColumn(right,1);columns.Children.Add(right);
+  right.Children.Add(Ui.Words("Timeline",17,Ui.Text,true));
   right.Children.Add(Label("Duration in seconds"));right.Children.Add(settings);
+  right.Children.Add(new Border{Background=Ui.Line,Height=1,Margin=new Thickness(0,16,0,5)});
   right.Children.Add(Label("Marker time in seconds"));right.Children.Add(ProductionLine(at,update));
   if(source.Length>0){right.Children.Add(Label("Slide"));right.Children.Add(ProductionLine(pick,addSlide));}
   else right.Children.Add(Note("This service has no enabled slides."));
   if(opened.Macros.Length>0){right.Children.Add(Label("Macro"));right.Children.Add(ProductionLine(macros,addMacro));}
-  else right.Children.Add(Note("Create a macro to add its actions here."));
+  else {var info=Note("Create a macro to add its actions here.");info.Margin=new Thickness(0,9,0,0);right.Children.Add(info);}
   panel.Children.Add(columns);panel.Children.Add(AutomationNotice());panel.Children.Add(status);
-  panel.Children.Add(ProductionActions(saveOnly,reset,Mini("Cancel",w.Close)));
-  var playRow=new WrapPanel{Margin=new Thickness(0,6,0,0)};
-  playRow.Children.Add(confirm);playRow.Children.Add(run);panel.Children.Add(playRow);
+  var footer=new DockPanel();
+  var edits=AutomationFooter(reset,Mini("Cancel",w.Close),saveOnly);
+  DockPanel.SetDock(edits,Dock.Right);footer.Children.Add(edits);
+  var playRow=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+  confirm.Margin=new Thickness(0,0,10,0);run.Margin=new Thickness(0);run.MinHeight=32;
+  playRow.Children.Add(confirm);playRow.Children.Add(run);
+  footer.Children.Add(playRow);panel.Children.Add(footer);
   if(available.Length>0)select.SelectedIndex=1;else load();
   ShowAutomationDialog(w,"automation-timeline",()=>{
    if(source.Length<1||available.Length>0)return;
@@ -201,30 +238,39 @@ public partial class MainWindow{
   playlist=t.Playlist;engine.LoadDraft(doc,playlist);browsing=false;Refresh();runner!.Start(compiled);
  }
  void TimelineTransport(){
-  var panel=new StackPanel{Margin=new Thickness(18,8,18,14)};var w=Dialog("Timeline transport",panel,572,552);
+  var panel=new StackPanel{Margin=new Thickness(20,12,20,16)};var w=Dialog("Timeline transport",panel,620,588);
+  w.MinWidth=Math.Min(470,SystemParameters.WorkArea.Width);
   var available=doc.Timelines??[];var opened=doc;var status=ProductionStatus();bool create=false;
-  var live=Heading("");live.FontSize=17;panel.Children.Add(live);
-  var current=ProductionStatus();panel.Children.Add(current);
+  var summary=new StackPanel();panel.Children.Add(OperatorPane(summary));
+  var live=Ui.Words("",21,Ui.Text,true);summary.Children.Add(live);
+  var current=ProductionStatus();current.FontSize=14;current.FontWeight=FontWeights.SemiBold;
+  var phaseRow=new DockPanel{Margin=new Thickness(0,6,0,9)};
+  var clock=Ui.Words("",18,Ui.Text,true);DockPanel.SetDock(clock,Dock.Right);
+  phaseRow.Children.Add(clock);phaseRow.Children.Add(current);summary.Children.Add(phaseRow);
+  var progress=TimelineProgress(out var advance);summary.Children.Add(progress);
   var pause=ProductionButton("Pause",status,()=>{
    if(runner?.Phase==RunPhase.Running){mtcChase=false;runner.Pause();}
    else if(runner?.Phase is RunPhase.Paused or RunPhase.Interrupted)runner.Resume();
   });
   var stop=ProductionButton("Stop all automation",status,StopAutomation);
-  var controls=ProductionActions(pause,stop);panel.Children.Add(controls);
+  var controls=ProductionActions(pause,stop);summary.Children.Add(controls);
+  pause.MinWidth=84;pause.MinHeight=stop.MinHeight=32;stop.Foreground=Ui.Bad;
+  pause.Margin=new Thickness(0,0,8,0);stop.Margin=new Thickness(0);
   var position=ProductionField(new TextBox{Text=AutomationSeconds(Math.Floor((runner?.Position??0)*100)/100)},"Position in seconds");
   var seek=ProductionButton("Seek without playing",status,()=>{
    if(runner==null||runner.Duration<=0)return;
    var at=ReadAutomationSeconds(position,0,runner.Duration,"Enter a time within the timeline.");
    mtcChase=false;runner.Seek(at);
   },"Pauses playback and skips earlier markers.");
-  var navigation=new StackPanel();navigation.Children.Add(Label("Position in seconds"));navigation.Children.Add(ProductionLine(position,seek));panel.Children.Add(navigation);
+  var navigation=new StackPanel{Margin=new Thickness(0,8,0,4)};
+  navigation.Children.Add(Label("Position in seconds"));navigation.Children.Add(ProductionLine(OperatorField(position),seek));panel.Children.Add(navigation);
   var pick=ProductionField(new ComboBox(),"Timeline");
   var selected=Array.FindIndex(available,t=>t.Playlist==playlist&&t.Name==runner?.Title);
   if(selected<0)selected=Array.FindIndex(available,t=>t.Playlist==playlist);
   if(available.Length>0){
    var names=doc.Playlists.ToDictionary(x=>x.Id,x=>x.Name);
    pick.ItemsSource=available.Select(t=>t.Name+", "+names.GetValueOrDefault(t.Playlist,T("Missing service"))).ToArray();
-   panel.Children.Add(Heading("Timeline"));panel.Children.Add(pick);
+   panel.Children.Add(Heading("Timeline"));panel.Children.Add(OperatorField(pick));
   }
   var warning=Note("");warning.Foreground=Warn;warning.Margin=new Thickness(0,8,0,0);
   var start=Primary(ProductionButton("Run from start",status,()=>{
@@ -243,17 +289,21 @@ public partial class MainWindow{
   if(available.Length>0){pick.SelectedIndex=Math.Max(0,selected);panel.Children.Add(warning);selection();}
   else panel.Children.Add(Note("Build a timeline to run slides and macros at set times."));
   var build=Mini("Create timeline…",()=>{create=true;w.Close();});
-  panel.Children.Add(status);panel.Children.Add(ProductionActions(available.Length>0?start:Primary(build),Mini("Close",w.Close)));
+  panel.Children.Add(status);panel.Children.Add(AutomationFooter(Mini("Close",w.Close),available.Length>0?start:Primary(build)));
   (RunPhase? Phase,int Seconds,string? Title,bool Chase,bool Armed)? last=null;
   void sync(object? _,EventArgs args){
    var now=(runner?.Phase,(int)(runner?.Position??0),runner?.Title,mtcChase,TimedAutomationActive);
    if(last==now)return;last=now;
    bool loaded=runner?.Duration>0,running=runner?.Phase==RunPhase.Running;
    live.Text=loaded?runner!.Title:T("No timeline loaded");
-   current.Visibility=navigation.Visibility=loaded?Visibility.Visible:Visibility.Collapsed;
+   phaseRow.Visibility=progress.Visibility=navigation.Visibility=loaded?Visibility.Visible:Visibility.Collapsed;
    controls.Visibility=loaded||TimedAutomationActive?Visibility.Visible:Visibility.Collapsed;
-   if(loaded)current.Text=$"{T(runner!.Phase.ToString())}  {AutomationClock(runner.Position)} / {AutomationClock(runner.Duration)}"+(mtcChase?"  "+T("Following timecode"):"");
-   current.Foreground=runner?.Phase==RunPhase.Interrupted?Warn:TextMain;
+   if(loaded){
+    current.Text=T(runner!.Phase.ToString())+(mtcChase?"  "+T("Following timecode"):"");
+    clock.Text=$"{AutomationClock(runner.Position)} / {AutomationClock(runner.Duration)}";
+    advance(runner.Position/runner.Duration);
+   }
+   current.Foreground=runner?.Phase==RunPhase.Interrupted?Ui.Bad:running?Ui.Live:Ui.Soft;
    pause.Visibility=loaded?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=running||runner?.Phase is RunPhase.Interrupted or RunPhase.Paused;
    string action=running?"Pause":"Resume";pause.Content=T(action);ProductionField(pause,action);
   }
@@ -278,9 +328,11 @@ public partial class MainWindow{
  void CalendarEditor(){
   var opened=doc;var service=opened.Playlists.Single(p=>p.Id==playlist);
   var source=AutomationCues(opened,service);
-  var panel=new StackPanel{Margin=new Thickness(18,10,18,12)};var w=Dialog("Local calendar",panel,742,554);
+  var panel=new StackPanel{Margin=new Thickness(20,12,20,16)};var w=Dialog("Local calendar",panel,862,650);
+  w.MinWidth=Math.Min(680,SystemParameters.WorkArea.Width);
+  var colors=source.ToDictionary(r=>CuePointer.From(r.Cue),r=>r.Cue.Color);
   var scheduled=(opened.Calendar??[]).OrderBy(t=>t.When).ToList();
-  var list=ProductionField(new ListBox{Height=164,BorderThickness=new Thickness(0),Background=Base},"Scheduled slides");
+  var list=ProductionField(new ListBox{Height=172},"Scheduled slides");ScheduleList(list);
   var status=ProductionStatus();var header=ProductionStatus();var empty=Note("Add a slide to schedule it for this computer.");
   var names=opened.Playlists.ToDictionary(p=>p.Id,p=>p.Name);
   var time=new TextBox{Text=DateTime.Now.AddMinutes(5).ToString(CalendarFormat,CultureInfo.InvariantCulture)};
@@ -294,7 +346,11 @@ public partial class MainWindow{
   Button remove=null!;
   void redraw(Guid? selected=null){
    scheduled=scheduled.OrderBy(x=>x.When).ToList();
-   list.ItemsSource=scheduled.Select(t=>$"{t.When.ToLocalTime().ToString(CalendarFormat,CultureInfo.InvariantCulture)}   {names.GetValueOrDefault(t.Playlist,T("Missing service"))}, {t.Name}").ToArray();
+   list.ItemsSource=scheduled.Select(t=>{
+    var local=t.When.ToLocalTime();
+    return new ScheduleItem(local.ToString("HH:mm:ss",CultureInfo.InvariantCulture),local.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),
+     t.Name,names.GetValueOrDefault(t.Playlist,T("Missing service")),t.Playlist==service.Id?colors.GetValueOrDefault(t.Cue):null);
+   }).ToArray();
    list.SelectedIndex=scheduled.FindIndex(t=>t.Id==selected);
    if(list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);
    empty.Visibility=scheduled.Count==0?Visibility.Visible:Visibility.Collapsed;
@@ -314,15 +370,23 @@ public partial class MainWindow{
   });
   list.SelectionChanged+=(_,_)=>remove.IsEnabled=list.SelectedIndex>=0;
   var disarm=Mini("Disarm",()=>{calendarArmed=false;});
-  var top=ProductionLine(header,disarm);panel.Children.Add(top);
-  panel.Children.Add(AutomationList(list,empty));panel.Children.Add(ProductionActions(remove));
+  header.FontSize=17;header.FontWeight=FontWeights.SemiBold;header.Margin=new Thickness(0);
+  var top=ProductionLine(header,disarm);top.Margin=new Thickness(0,0,0,12);panel.Children.Add(top);
+  var agenda=new StackPanel();
+  agenda.Children.Add(ScheduleHeading("Scheduled slides",remove));
+  agenda.Children.Add(AutomationList(list,empty));
+  panel.Children.Add(OperatorPane(agenda));
   if(source.Length>0){
-   panel.Children.Add(ProductionPair("Slide",pick,"Local time (YYYY-MM-DD HH:MM:SS)",time,246));
-   panel.Children.Add(ProductionActions(add));
+   var fields=ProductionPair("Slide",OperatorField(pick),"Local time (YYYY-MM-DD HH:MM:SS)",OperatorField(time),252);
+   fields.Margin=new Thickness(0,4,0,0);
+   var schedule=ProductionLine(fields,add);
+   add.Margin=new Thickness(12,30,0,0);add.MinHeight=33;add.VerticalAlignment=VerticalAlignment.Bottom;
+   panel.Children.Add(schedule);
   }else panel.Children.Add(Note("This service has no enabled slides."));
-  panel.Children.Add(Note("Saving leaves the calendar off. Arm it in Timers for this session. Missed entries are skipped."));
+  var details=Note("Saving leaves the calendar off. Arm it in Timers for this session. Missed entries are skipped.");
+  details.Margin=new Thickness(0,13,0,8);panel.Children.Add(details);
   var notice=AutomationNotice();panel.Children.Add(notice);panel.Children.Add(status);
-  panel.Children.Add(ProductionActions(save,Mini("Cancel",w.Close)));
+  panel.Children.Add(AutomationFooter(Mini("Cancel",w.Close),save));
   (bool Armed,bool Active)? last=null;
   void sync(object? _,EventArgs e){
    var next=(calendarArmed,TimedAutomationActive);if(last==next)return;last=next;

@@ -7,7 +7,7 @@ public sealed record AutoFollow(double Seconds,AutoFollowMode Mode=AutoFollowMod
 // next occurrence. A draft edit, blackout, clear, stall or competing clock
 // cannot silently retarget the timed take.
 public sealed class AutoFollowRunner(Func<double> clock){
- sealed record Pending(long Serial,int Cursor,Occurrence Current,int Target,Occurrence Next,Plane Layer,Scene Visual,double Due);
+ sealed record Pending(long Serial,int Cursor,Occurrence Current,int Target,Occurrence Next,Plane Layer,Scene Visual,double Due,long Revise);
  Pending? pending;long serial;double lastPoll;
  public bool Armed{get;private set;} public string Status{get;private set;}="Auto-advance off";
  public double Remaining=>pending==null?0:Math.Max(0,pending.Due-clock());
@@ -15,6 +15,8 @@ public sealed class AutoFollowRunner(Func<double> clock){
  public void Disarm(string reason="Auto-advance off"){Armed=false;pending=null;Status=reason;}
  public void Observe(Engine engine){
   if(!Armed)return;var s=engine.State;
+  // An in-place correction keeps the same take on air, so its clock carries on.
+  if(pending!=null&&s.CueSerial==serial&&s.ReviseSerial!=pending.Revise&&s.Layers.TryGetValue(pending.Layer,out var revised))pending=pending with{Visual=revised,Revise=s.ReviseSerial};
   if(s.CueSerial==serial){if(pending!=null&&!StillValid(engine,pending))Disarm("Auto-advance stopped (live cue changed or cleared)");return;}
   serial=s.CueSerial;pending=null;int cursor=engine.Cursor;var seq=engine.Sequence;
   if(cursor<0||cursor>=seq.Count||s.AudienceBlack){Disarm("Auto-advance stopped (no live cue)");return;}
@@ -27,7 +29,7 @@ public sealed class AutoFollowRunner(Func<double> clock){
   if(follow.Mode==AutoFollowMode.LoopEntry&&(target>=seq.Count||seq[target].Entry!=current.Entry)){target=cursor;while(target>0&&seq[target-1].Entry==current.Entry)target--;while(target<cursor&&seq[target].Cue.Disabled)target++;}
   while(target<seq.Count&&seq[target].Cue.Disabled)target++;
   if(target>=seq.Count){Disarm("Auto-advance ended (end of show)");return;}
-  pending=new(s.CueSerial,cursor,current,target,seq[target],layer,visual,clock()+follow.Seconds);
+  pending=new(s.CueSerial,cursor,current,target,seq[target],layer,visual,clock()+follow.Seconds,s.ReviseSerial);
   Status="Next: "+seq[target].Title+" / "+seq[target].Cue.Name;
  }
  bool StillValid(Engine e,Pending p){

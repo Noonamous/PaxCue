@@ -62,12 +62,48 @@ public partial class MainWindow{
   Button act(string label,Action run)=>Mini(label,()=>{try{run();}catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException){status.Text=e.Message;status.Foreground=Warn;}});tools.Children.Add(act("Compare again",compare));tools.Children.Add(Primary(act("Apply these choices",apply)));tools.Children.Add(Mini("Close",w.Close));
   try{compare();}catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException){status.Text=e.Message;}Present(w);
  }
- SongUse[]? songUses;
- void RememberSong(Presentation? p){if(verify||p?.Metadata?.Ccli is not {Length:>0} n)return;songUses??=SongUsage.Read(PreferenceFile("song-usage.json"));var next=SongUsage.Add(songUses,new(DateOnly.FromDateTime(DateTime.Now),p.Title,n,p.Metadata.Author));if(ReferenceEquals(next,songUses))return;songUses=next;try{SongUsage.Write(PreferenceFile("song-usage.json"),next);}catch(IOException){}catch(UnauthorizedAccessException){}}
+ SongUsageLog songLog=new(Path.Combine(ContentHome,"Preferences","song-usage.json"));bool songListInCheck;
+ // Runs before the live picture is drawn, so it must never wait for the disk.
+ void RememberSong(Presentation? p){if(verify&&!songListInCheck||p?.Metadata?.Ccli is not {Length:>0} n)return;songLog.Add(new(DateOnly.FromDateTime(DateTime.Now),p.Title,n,p.Metadata.Author));}
+ async void BringSongs(PriorSettings found){
+  songLog.Bring(found.Songs,found.SongsOnto);
+  if((await songLog.Look(TimeSpan.FromSeconds(2))).State!=SongListState.Saved)state.Text="Song usage history is not saved yet. PaxCue tries again later.";
+ }
  void SongReportPanel(){
-  songUses??=SongUsage.Read(PreferenceFile("song-usage.json"));var panel=new StackPanel{Margin=new Thickness(20)};var w=Dialog("Song usage report",panel,520,420);panel.Children.Add(Note("Lists each song with a CCLI number and the days it was shown on this computer. The record stays on this computer. Enter the numbers on CCLI's reporting page yourself."));
-  var from=new DatePicker{SelectedDate=DateTime.Today.AddMonths(-6)};var to=new DatePicker{SelectedDate=DateTime.Today};panel.Children.Add(Label("From"));panel.Children.Add(from);panel.Children.Add(Label("To"));panel.Children.Add(to);panel.Children.Add(Note($"{songUses.Select(x=>x.Ccli).Distinct().Count()} song(s) recorded so far."));
-  var row=new WrapPanel();panel.Children.Add(row);row.Children.Add(Primary(Btn("Save report…",()=>{if(from.SelectedDate is not DateTime a||to.SelectedDate is not DateTime b||a>b)throw new InvalidDataException("Choose a start and end date.");var f=new SaveFileDialog{Filter="Spreadsheet (CSV)|*.csv",FileName="Song usage.csv"};if(f.ShowDialog(w)!=true)return;File.WriteAllText(f.FileName,SongUsage.Report(songUses,DateOnly.FromDateTime(a),DateOnly.FromDateTime(b)),new System.Text.UTF8Encoding(true));w.Close();state.Text="Song report saved.";})));row.Children.Add(Btn("Close",w.Close));if(verify){w.Opacity=0;w.ShowActivated=false;w.Show();w.UpdateLayout();SaveWindow("song-report.png",w);w.Close();}else w.ShowDialog();
+  var w=SongReport(out _);if(!verify){w.ShowDialog();return;}
+  w.Opacity=0;w.ShowActivated=false;w.Show();w.UpdateLayout();w.Close();
+ }
+ // Opens at once. The list comes from another thread, and what is not known or not saved yet is said.
+ Window SongReport(out Task filled){
+  var panel=new StackPanel{Margin=new Thickness(20)};var w=Dialog("Song usage report",panel,520,420);panel.Children.Add(Note("Lists each song with a CCLI number and the days it was shown on this computer. The record stays on this computer. Enter the numbers on CCLI's reporting page yourself."));
+  var from=new DatePicker{SelectedDate=DateTime.Today.AddMonths(-6)};var to=new DatePicker{SelectedDate=DateTime.Today};panel.Children.Add(Label("From"));panel.Children.Add(from);panel.Children.Add(Label("To"));panel.Children.Add(to);
+  var status=ProductionStatus("Reading the song list…");panel.Children.Add(status);
+  SongUse[]? songs=null;bool closed=false,asking=false;w.Closed+=(_,_)=>closed=true;Button save=null!,again=null!;
+  save=Primary(Btn("Save report…",SaveReport));again=Btn("Try again",()=>_=Fill());save.IsEnabled=false;again.Visibility=Visibility.Collapsed;
+  var row=new WrapPanel();panel.Children.Add(row);row.Children.Add(save);row.Children.Add(again);row.Children.Add(Btn("Close",w.Close));
+  filled=Fill();return w;
+  async Task Fill(){
+   if(asking)return;asking=true;again.Visibility=Visibility.Collapsed;
+   SongListView view;
+   do{
+    view=await songLog.Look(TimeSpan.FromSeconds(2));if(closed)return;
+    songs=view.Saved==null?null:[..view.Saved,..view.Waiting];save.IsEnabled=songs!=null;status.Foreground=view.State==SongListState.Saved?TextMain:Warn;
+    status.Text=songs==null
+     ?view.State==SongListState.Busy?T("The disk has not answered. The song list is not available yet."):T("The song list could not be read. PaxCue left the file as it is. Repair it or move it away, then try again.")+"\n"+Path.Combine(ContentHome,"Preferences","song-usage.json")
+     :$"{songs.Select(x=>x.Ccli).Distinct().Count()} song(s) recorded so far."+(view.Waiting.Length==0?"":$" {view.Waiting.Length} of the entries are not saved on disk yet.");
+   }while(view.State==SongListState.Busy);
+   asking=false;if(view.State==SongListState.Failed)again.Visibility=Visibility.Visible;
+  }
+  async void SaveReport(){
+   try{
+    if(from.SelectedDate is not DateTime a||to.SelectedDate is not DateTime b||a>b)throw new InvalidDataException("Choose a start and end date.");
+    if(songs is not {} list)return;
+    var f=new SaveFileDialog{Filter="Spreadsheet (CSV)|*.csv",FileName="Song usage.csv"};if(f.ShowDialog(w)!=true)return;
+    save.IsEnabled=false;var text=SongUsage.Report(list,DateOnly.FromDateTime(a),DateOnly.FromDateTime(b));
+    await Task.Run(()=>File.WriteAllText(f.FileName,text,new System.Text.UTF8Encoding(true)));
+    state.Text="Song report saved.";if(!closed)w.Close();
+   }catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException){status.Text=e.Message;status.Foreground=Warn;save.IsEnabled=songs!=null;}
+  }
  }
  string[] KnownWorkspaceTexts(){
   var list=new List<string>{System.Text.Json.JsonSerializer.Serialize(doc),string.Join("\n",engine.State.Layers.Values.SelectMany(l=>l.Elements).Select(e=>System.Text.Json.JsonSerializer.Serialize(e.Value)))};foreach(var r in history.Documents)list.Add(System.Text.Json.JsonSerializer.Serialize(r));var parent=ContentHome;var files=(sessionPrefs.Recent??[]).Select(r=>r.Path).ToList();

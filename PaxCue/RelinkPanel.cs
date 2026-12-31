@@ -27,7 +27,7 @@ public partial class MainWindow{
   var target=TransferInfo("");target.Margin=new Thickness(0,6,0,8);target.MinHeight=32;panel.Children.Add(target);
   var note=TransferInfo("");note.MinHeight=18;
 #if !MAC
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(note,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(note);
 #endif
   bool scanning=false;
   bool current()=>ReferenceEquals(original,doc)&&mediaSession==session;

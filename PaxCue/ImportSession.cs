@@ -96,7 +96,11 @@ public partial class MainWindow{
     catch(Exception ex){done.TrySetException(ex);}
    }){IsBackground=true,Name="Presenter document import"};
    if(OperatingSystem.IsWindows())worker.SetApartmentState(ApartmentState.STA);
-   worker.Start();read=await done.Task;
+   worker.Start();
+   // A small cached import can complete before the dispatcher reaches the
+   // await. Always let the initiating operator command finish before checking
+   // the workspace, cancellation and permission again and offering a draft.
+   read=await done.Task.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
    if(session!=mediaSession||stillOpen?.Invoke()==false||charts&&selected!=playlist){
     state.Text=T("The workspace or service changed. Import cancelled.");say(state.Text,true);return;
    }

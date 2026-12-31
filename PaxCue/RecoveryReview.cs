@@ -9,6 +9,11 @@ using Studio.Core;
 namespace PresenterStudio;
 
 public partial class MainWindow{
+#if PAX_CLASSIC
+ static Brush RecoveryChoice=>Tone("#254B87");
+#else
+ static Brush RecoveryChoice=>Ui.Blue;
+#endif
  // Recovery can be used mid-show. Never block a media or transport tick on
  // the file read, and never replace a draft using a stale selection.
  async Task ReviewSavedDrafts(RecoveryStore store,RecoveryCatalog catalog,bool verification=false){
@@ -49,10 +54,14 @@ public partial class MainWindow{
     var mark=Icon("\uE73E",13,Brushes.White);mark.Width=21;mark.Visibility=Visibility.Hidden;
     var line=new DockPanel();DockPanel.SetDock(mark,Dock.Right);line.Children.Add(mark);line.Children.Add(words);
     var face=new Border{Padding=new Thickness(12,9,9,9),Child=line};
+#if !PAX_CLASSIC
+    face.CornerRadius=new CornerRadius(9);face.Margin=new Thickness(3,2,3,2);
+    mark.Foreground=Ui.Sky;name.FontSize=14;
+#endif
     var item=new ListBoxItem{Style=(Style)FindResource("SlideItem"),Content=face,Tag=entry,HorizontalContentAlignment=HorizontalAlignment.Stretch};
     AutomationProperties.SetName(item,entry.Label+"  "+entry.PlaylistName);
     void paint(){
-     face.Background=item.IsSelected?Tone("#254B87"):item.IsMouseOver?Rail:Base;
+     face.Background=item.IsSelected?RecoveryChoice:item.IsMouseOver?Rail:Base;
      when.Foreground=item.IsSelected?Tone("#D9E9FF"):TextMuted;
      mark.Visibility=item.IsSelected?Visibility.Visible:Visibility.Hidden;
     }
@@ -82,7 +91,7 @@ public partial class MainWindow{
   var notice=Note("Save As will ask for a new file name.");notice.Margin=new Thickness(0,10,0,0);info.Children.Add(notice);
 
   var status=Note("");status.MinHeight=20;status.Margin=new Thickness(0,13,0,6);
-  AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
+  LiveRegions.Region(status);
   body.Children.Add(status);
   var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
   var controls=new DockPanel();body.Children.Add(controls);
@@ -93,6 +102,10 @@ public partial class MainWindow{
   var cancel=Btn("Cancel",window.Close);cancel.IsCancel=true;cancel.MinWidth=80;cancel.Margin=new Thickness(0);actions.Children.Add(cancel);
   var restore=Primary(new Button{Content=T("Open separate draft")});
   restore.Margin=new Thickness(8,0,0,0);restore.MinHeight=30;cancel.MinHeight=30;
+#if !PAX_CLASSIC
+  foreach(var action in new[]{refresh,cancel,restore}){Ui.Round(action);action.MinHeight=36;action.Padding=new Thickness(15,5,15,5);}
+  cancel.Background=Brushes.Transparent;cancel.BorderBrush=Ui.Edge;
+#endif
   actions.Children.Add(restore);
   RecoveryDescriptor? chosen()=>(list.SelectedItem as ListBoxItem)?.Tag as RecoveryDescriptor;
   void inspect(){
@@ -181,7 +194,7 @@ public partial class MainWindow{
    var expected=catalog.Entries[^1];
    if(chosen()!=expected||selected.Text!=expected.Name||service.Text!=expected.PlaylistName||
     rows.Count(r=>r.Tick.Visibility==Visibility.Visible)!=1||rows[^1].Tick.Visibility!=Visibility.Visible||
-    !ReferenceEquals(rows[^1].Face.Background,Tone("#254B87"))||ReferenceEquals(rows[0].Face.Background,rows[^1].Face.Background)||
+    !ReferenceEquals(rows[^1].Face.Background,RecoveryChoice)||ReferenceEquals(rows[0].Face.Background,rows[^1].Face.Background)||
     !AutomationProperties.GetHelpText(restore).Contains(expected.PlaylistName))
     throw new InvalidOperationException("Highlighted draft, details and selected playlist disagree.");
    SaveWindow("recovery-review.png",window);

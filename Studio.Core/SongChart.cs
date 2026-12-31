@@ -156,6 +156,8 @@ public static class SongCharts{
   color??=SongText.Color;var parts=new List<ChartSection>();var order=new List<Guid>();
   foreach(var s in d.Sections){
    var name=s.Name.Trim()==""?"Section":s.Name.Trim();var same=parts.FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase)&&(s.Lines.All(string.IsNullOrWhiteSpace)||x.Lines.SequenceEqual(s.Lines)))??parts.FirstOrDefault(x=>Regex.IsMatch(x.Name,"^"+Regex.Escape(name)+@" \(\d+\)$",RegexOptions.IgnoreCase)&&x.Lines.SequenceEqual(s.Lines));
+   // "Chorus (2x)" with nothing under it is the chorus already printed, not an empty part that would vanish from the order.
+   if(same==null&&s.Lines.All(string.IsNullOrWhiteSpace)){var plain=ChartNames.Base(name);same=parts.LastOrDefault(x=>ChartNames.Base(x.Name).Equals(plain,StringComparison.OrdinalIgnoreCase));if(same==null&&!plain.Any(char.IsDigit))same=parts.LastOrDefault(x=>Regex.Replace(ChartNames.Base(x.Name),@"\s*[0-9]+[A-Z]?$","").Equals(plain,StringComparison.OrdinalIgnoreCase));}
    if(same==null){int n=2;var unique=name;while(parts.Any(x=>x.Name.Equals(unique,StringComparison.OrdinalIgnoreCase)))unique=$"{name} ({n++})";same=new(Guid.NewGuid(),unique,color(name),s.Lines);parts.Add(same);}
    order.Add(same.Id);
   }
@@ -188,19 +190,20 @@ public static class SongCharts{
    }else if(ChartMusic.BadBrackets(line))throw new InvalidDataException($"Check the chord brackets on line {rows}.");
    input.AppendLine(line);
   }
-  return new(FromText(ChartPdf.Plain(input.ToString()),fallback),warnings.ToArray());
+  var song=FromText(ChartPdf.Plain(input.ToString()),fallback,held: _=>warnings.Add(ChartAudience.Guidance));
+  return new(song,warnings.ToArray());
  }
  /// <summary>Reads the plain chart text the PDF reader writes: details in braces, then sections and lines.</summary>
- public static Presentation FromText(string text,string fallback,int lines=3,Func<string,string>? color=null){
+ public static Presentation FromText(string text,string fallback,int lines=3,Func<string,string>? color=null,Action<string>? held=null,Func<string,bool>? approved=null){
   var facts=new Dictionary<string,string>();var sections=new List<(string Name,List<string> Lines)>();
   foreach(var raw in text.Replace("\r\n","\n").Replace('\r','\n').Split('\n')){
    var line=raw.Trim();if(line=="")continue;var m=Regex.Match(line,@"^\{(\w+):\s*(.*?)\}$");
    if(m.Success&&m.Groups[1].Value=="comment"){sections.Add((m.Groups[2].Value,[]));continue;}if(m.Success){facts[m.Groups[1].Value]=m.Groups[2].Value;continue;}
-   if(sections.Count==0)sections.Add(("Song",[]));sections[^1].Lines.Add(line);
+   if(sections.Count==0)sections.Add(("Song",[]));sections[^1].Lines.Add(ChartAudience.Protect(line,held,approved));
   }
   string at(string k,int max)=>facts.TryGetValue(k,out var v)?v.Length>max?v[..max]:v:"";var key=ChartMusic.NormalizeKey(at("key",20));
   if(sections.Count>500||sections.Any(s=>s.Name.Length>300||s.Lines.Count>3000||s.Lines.Any(l=>l.Length>6000)))throw new InvalidDataException("This chart has too many or overly long sections or lines.");
-  return Build(at("title",300) is{Length:>0} t?t:fallback,new(at("artist",400),at("writer",400),at("publisher",2000),at("copyright",2000),at("ccli",50),"None",key),new(key,key,key!=""&&int.TryParse(at("capo",4),out int capo)&&capo is >0 and <=11?capo:0,at("tempo",30),at("time",30),lines,sections.Select(s=>new ChartSection(Guid.Empty,s.Name,"",s.Lines.ToArray())).ToArray()),color);
+  return Build(at("title",300) is{Length:>0} t?t:fallback,new(at("artist",400),at("writer",400),at("publisher",2000),at("copyright",2000),at("ccli",50),"None",key),new(key,key,key!=""&&int.TryParse(at("capo",4),out int capo)&&capo is >0 and <=11?capo:0,at("tempo",30),at("time",30),lines,sections.Select(s=>new ChartSection(Guid.Empty,s.Name,"",s.Lines.ToArray())).ToArray(),PreferNumbers:key!=""&&at("numbers",5)=="true"),color);
  }
  /// <summary>The song as ChordPro text in the key it is played in.</summary>
  public static string Text(Presentation p,Guid[] order){
@@ -210,7 +213,11 @@ public static class SongCharts{
  }
  public static string[] Order(Presentation p,Guid[] groups){var names=p.Groups.ToDictionary(g=>g.Id,g=>g.Name);return groups.Select(g=>names[g]).ToArray();}
  sealed record SetSong(string title,string artist,string writer,string key,string target,int capo,string tempo,string time,string publisher,string ccli,SetPart[] sections);
- sealed record SetPart(string name,string[] lines);
+ sealed record SetLyric(int line,string phrase);
+ sealed record SetPart(string name,string[] lines){
+  [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+  public SetLyric[]? sungResponses{get;init;}=lines.SelectMany((line,i)=>ChartAudience.SungIn(line).Select(phrase=>new SetLyric(i,phrase))).ToArray() is {Length:>0} a?a:null;
+ }
  sealed record SetFile(string name,SetSong[] songs,int active,int size);
  /// <summary>A set in the same file Stage Chart saves, so either program can open it.</summary>
  public static string Backup(string name,IEnumerable<(Presentation Song,Guid[] Order)> songs){
@@ -219,7 +226,7 @@ public static class SongCharts{
   return JsonSerializer.Serialize(new SetFile(name,list,0,Math.Clamp(songs.Select(x=>x.Song.Chart?.Lines??3).DefaultIfEmpty(3).First(),2,4)),new JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});
  }
  /// <summary>Reads a set saved by Stage Chart. Only known fields are taken, and anything odd refuses the whole file.</summary>
- public static (string Name,Presentation[] Songs) Restore(string json,Func<string,string>? color=null){
+ public static (string Name,Presentation[] Songs) Restore(string json,Func<string,string>? color=null,Action<string>? held=null){
   static InvalidDataException bad(string? why=null)=>new(why??"This is not a set saved by Stage Chart.");
   if(json.Length>32_000_000)throw bad("That set is larger than 32 MB.");JsonDocument file;try{file=JsonDocument.Parse(json.TrimStart('\uFEFF'),new JsonDocumentOptions{MaxDepth=16});}catch(JsonException){throw bad();}
   using(file){
@@ -233,7 +240,20 @@ public static class SongCharts{
    foreach(var s in songs.EnumerateArray()){
     if(s.ValueKind!=JsonValueKind.Object||!s.TryGetProperty("capo",out var c)||c.ValueKind!=JsonValueKind.Number||!c.TryGetInt32(out int capo)||capo is <0 or >11||!s.TryGetProperty("sections",out var parts)||parts.ValueKind!=JsonValueKind.Array||parts.GetArrayLength() is 0 or >500)throw bad();
     var key=keyed(s,"key");var target=keyed(s,"target");if(target=="")target=key;if(key==""&&(target!=""||capo>0))throw bad("A song in this set changes key without saying which key it was written in.");
-    var sections=parts.EnumerateArray().Select(x=>{if(x.ValueKind!=JsonValueKind.Object||!x.TryGetProperty("lines",out var l)||l.ValueKind!=JsonValueKind.Array||l.GetArrayLength()>3000)throw bad();return new ChartSection(Guid.Empty,text(x,"name",200),"",l.EnumerateArray().Select(v=>v.ValueKind==JsonValueKind.String?clean(v.GetString()!,6000):throw bad()).ToArray());}).ToArray();
+    var sections=parts.EnumerateArray().Select(x=>{
+     if(x.ValueKind!=JsonValueKind.Object||!x.TryGetProperty("lines",out var l)||l.ValueKind!=JsonValueKind.Array||l.GetArrayLength()>3000)throw bad();
+     var sung=new Dictionary<(int,string),int>();
+     if(x.TryGetProperty("sungResponses",out var list)){
+      if(list.ValueKind!=JsonValueKind.Array)throw bad();
+      foreach(var item in list.EnumerateArray()){
+       if(item.ValueKind!=JsonValueKind.Object||!item.TryGetProperty("line",out var row)||row.ValueKind!=JsonValueKind.Number||!row.TryGetInt32(out int index)||index<0||index>=l.GetArrayLength())throw bad();
+       var id=(index,text(item,"phrase",64));sung[id]=sung.GetValueOrDefault(id)+1;
+      }
+     }
+     bool consume(int index,string phrase){var id=(index,phrase);if(sung.GetValueOrDefault(id)<=0)return false;sung[id]--;return true;}
+     var lines=l.EnumerateArray().Select((v,i)=>v.ValueKind==JsonValueKind.String?ChartAudience.Protect(clean(v.GetString()!,6000),held,p=>consume(i,p)):throw bad()).ToArray();
+     return new ChartSection(Guid.Empty,text(x,"name",200),"",lines);
+    }).ToArray();
     made.Add(Build(text(s,"title",300),new(text(s,"artist",4000),text(s,"writer",4000,true),"",text(s,"publisher",16000).Trim(),text(s,"ccli",50),"None",target),new(key,target,capo,text(s,"tempo",30),text(s,"time",30),size,sections),color));
    }
    var name=text(root,"name",300,true).Trim();return(name==""?"Sunday Set":name,made.ToArray());

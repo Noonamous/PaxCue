@@ -126,7 +126,7 @@ public partial class MainWindow{
   }
  }
  // The per-window picture button should not dispatch any cue, audio or device requests.
- void RefreshOutputMonitors(){var s=engine.State;DrawPreviews(s);DrawMultiview(s);DrawDashboard(s);}
+ void RefreshOutputMonitors(){var s=engine.State;DrawPreviews(s);DrawMultiview(s);DrawDashboard(s);SyncToolbar();}
  void RefreshPreviewChoices(){
   if(previewSelect==null||ReferenceEquals(savedPreviewScreens,doc.Displays)&&openPreviewCount==profileWindows.Count)return;
   savedPreviewScreens=doc.Displays;openPreviewCount=profileWindows.Count;monitoredWindows.Clear();
@@ -151,7 +151,7 @@ public partial class MainWindow{
    previewScreen=kept>=0?previewScreens[kept].Id:null;
    audiencePreview.Visibility=wasStage?Visibility.Collapsed:Visibility.Visible;
    stagePreview.Visibility=wasStage?Visibility.Visible:Visibility.Collapsed;
-   SetMultiChoices();
+   SyncMonitorChoice();SetMultiChoices();
   }finally{fillingPreview=false;}
  }
  sealed record ScreenPicker(ComboBox Box,TextBlock Caption,bool Stage){

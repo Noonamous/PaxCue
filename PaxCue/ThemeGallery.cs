@@ -9,7 +9,8 @@ namespace PresenterStudio;
 public partial class MainWindow{
  // Both galleries use the available width, without stretching the artwork out of 16:9.
  static UniformGrid PreviewShelf(double minimum,int columns){
-  var shelf=new UniformGrid{Columns=columns};
+  var shelf=new UniformGrid{Columns=columns,VerticalAlignment=VerticalAlignment.Top};
+  System.Windows.Input.KeyboardNavigation.SetDirectionalNavigation(shelf,System.Windows.Input.KeyboardNavigationMode.Contained);
   shelf.SizeChanged+=(_,e)=>{
    if(!e.WidthChanged)return;
    int count=Math.Max(1,(int)(e.NewSize.Width/minimum));
@@ -19,14 +20,14 @@ public partial class MainWindow{
  }
  static Button PreviewChoice(Surface picture,string title,string name,string? credit=null){
   var body=new StackPanel();
-  body.Children.Add(new Viewbox{Child=picture,Stretch=Stretch.Uniform});
-  var caption=Ui.Words("",12,Ui.Text,true);caption.Text=title;caption.Margin=new Thickness(5,5,5,credit==null?5:1);body.Children.Add(caption);
-  if(credit!=null){var by=Ui.Words("",11,Ui.Soft);by.Text=credit;by.Margin=new Thickness(5,0,5,5);body.Children.Add(by);}
-  var button=new Button{Content=body,Padding=new Thickness(2),Margin=new Thickness(0,0,8,8),Background=Ui.Clear,BorderThickness=new Thickness(2),BorderBrush=Ui.Clear,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Top,ToolTip=title};
+  body.Children.Add(new DesignPreview(picture));
+  var caption=Ui.Words("",14,Ui.Text,true);caption.Text=title;caption.Margin=new Thickness(5,7,5,credit==null?6:1);body.Children.Add(caption);
+  if(credit!=null){var by=Ui.Words("",12,Ui.Soft);by.Text=credit;by.Margin=new Thickness(5,0,5,5);body.Children.Add(by);}
+  var button=new Button{Content=body,Padding=new Thickness(2),Margin=new Thickness(0,0,10,10),Background=Ui.Clear,BorderThickness=new Thickness(2),BorderBrush=Ui.Clear,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Top,VerticalAlignment=VerticalAlignment.Top,ToolTip=title};
   AutomationProperties.SetName(button,name);return button;
  }
  static void MarkPreview(Button item,bool on){
-  item.Background=on?Ui.Control:Ui.Clear;item.BorderBrush=on?Ui.Sky:Ui.Clear;
+  item.Background=on?Ui.Panel:Ui.Clear;item.BorderBrush=on?Ui.Sky:Ui.Clear;
   AutomationProperties.SetItemStatus(item,on?T("On"):T("Off"));
  }
  Window? themeWindow;
@@ -37,13 +38,39 @@ public partial class MainWindow{
   var asked=themeSlide;themeSlide=null;var slide=p0?.Cues.FirstOrDefault(c=>c.Id==asked)??p0?.Cues.FirstOrDefault(c=>c.Id==current?.CueId)??p0?.Cues.FirstOrDefault();
   var fallback=new Scene("Theme sample",[new(Guid.NewGuid(),ShapeType.Text,"Let the morning shine\nSing together",96,108,1728,864)],"#243346");
   bool usable=slide!=null&&slide.Visual.Elements.Any(e=>e.Type==ShapeType.Text&&!string.IsNullOrWhiteSpace(e.Value));var sample=usable?slide!.Visual:fallback;
-  var root=new DockPanel{Margin=new Thickness(14)};var w=new Window{Title="Themes",Owner=this,Width=1080,Height=720,MinWidth=820,MinHeight=520,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Panel,Foreground=TextMain,FontFamily=FontFamily,FontSize=12,ShowInTaskbar=false,Resources=Resources,Content=root};WindowFrame.Dress(w);themeWindow=w;
-  var side=new StackPanel{Width=330,Margin=new Thickness(14,0,0,0)};var sideScroll=new ScrollViewer{Content=side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};DockPanel.SetDock(sideScroll,Dock.Right);root.Children.Add(sideScroll);
-  var filters=new WrapPanel{Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(filters,Dock.Top);root.Children.Add(filters);var grid=PreviewShelf(166,4);var gallery=new ScrollViewer{Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};root.Children.Add(gallery);
-  var preview=new Surface{Height=186};side.Children.Add(preview);var chosen=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,2)};side.Children.Add(chosen);
-  var hint=Small("",12);hint.TextWrapping=TextWrapping.Wrap;hint.Margin=new Thickness(0,0,0,8);AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);side.Children.Add(hint);
-  var where=new StackPanel();side.Children.Add(where);var adjust=new StackPanel();side.Children.Add(new Expander{Header="Adjust this theme",Content=adjust,Margin=new Thickness(0,12,0,0)});
-  TextBox field(string title,string v){var r=new DockPanel{Margin=new Thickness(0,4,0,0)};var l=new TextBlock{Text=T(title),TextWrapping=TextWrapping.Wrap,Width=130,VerticalAlignment=VerticalAlignment.Center,Foreground=TextMuted};DockPanel.SetDock(l,Dock.Left);r.Children.Add(l);var b=new TextBox{Text=v};System.Windows.Automation.AutomationProperties.SetName(b,title);r.Children.Add(b);adjust.Children.Add(r);return b;}
+  var root=new DockPanel{Margin=new Thickness(18,16,16,16)};
+  var w=new Window{
+   Title=T("Themes"),Owner=this,Width=Math.Min(1240,SystemParameters.WorkArea.Width),Height=Math.Min(800,SystemParameters.WorkArea.Height),
+   MinWidth=820,MinHeight=520,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Ui.Ground,Foreground=TextMain,
+   FontFamily=FontFamily,FontSize=13,ShowInTaskbar=false,Resources=Resources,Content=root
+  };
+  WindowFrame.Dress(w);
+  themeWindow=w;
+  var side=new StackPanel();
+  var use=new StackPanel();
+  GalleryDetails(root,side,use);
+  var top=new DockPanel{Margin=new Thickness(4,0,6,12)};
+  DockPanel.SetDock(top,Dock.Top);
+  root.Children.Add(top);
+  var heading=Ui.Words("Themes",23,Ui.Text,true);
+  heading.Margin=new Thickness(0,0,18,0);
+  top.Children.Add(heading);
+  var search=GallerySearch(w,top,"Find a theme");
+  var filters=new WrapPanel{Margin=new Thickness(4,0,4,10)};
+  DockPanel.SetDock(filters,Dock.Top);
+  root.Children.Add(filters);
+  var grid=PreviewShelf(180,4);
+  var gallery=new ScrollViewer{Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
+  root.Children.Add(gallery);
+  var preview=new Surface();
+  AutomationProperties.SetName(preview,T("Theme preview"));
+  side.Children.Add(new DesignPreview(preview));
+  var chosen=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis,FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,3)};side.Children.Add(chosen);
+  var hint=Small("",12);hint.TextWrapping=TextWrapping.Wrap;hint.Margin=new Thickness(0,0,0,8);LiveRegions.Region(hint);side.Children.Add(hint);
+  var where=new StackPanel();side.Children.Add(where);var adjust=new StackPanel();side.Children.Add(new Expander{Header=T("Adjust this theme"),Content=adjust,Margin=new Thickness(0,12,0,0)});
+  TextBox field(string title,string v){var r=new DockPanel{Margin=new Thickness(0,4,0,0)};var l=new TextBlock{Text=T(title),TextWrapping=TextWrapping.Wrap,Width=130,VerticalAlignment=VerticalAlignment.Center,Foreground=TextMuted};DockPanel.SetDock(l,Dock.Left);r.Children.Add(l);var b=new TextBox{Text=v};System.Windows.Automation.AutomationProperties.SetName(b,title);
+   if(title is "Background" or "Background blends to" or "Text color" or "Text blends to" or "Outline color" or "Shadow color")ThemeSwatch(r,b,title,Resources);
+   r.Children.Add(b);adjust.Children.Add(r);return b;}
   var name=field("Theme name","");var bg=field("Background","#000000");var gradientBg=field("Background blends to","");var fg=field("Text color","#FFFFFF");var gradient=field("Text blends to","");var font=field("Font","Segoe UI");var size=field("Font size","104");
   var align=new ComboBox{ItemsSource=new[]{"Left","Center","Right"},SelectedIndex=1};AutomationProperties.SetName(align,"Alignment");
   var alignment=new DockPanel{Margin=new Thickness(0,4,0,0)};var alignmentLabel=Ui.Words("Align",12,TextMuted);alignmentLabel.Width=130;alignment.Children.Add(alignmentLabel);alignment.Children.Add(align);adjust.Children.Add(alignment);
@@ -65,17 +92,17 @@ public partial class MainWindow{
   }
   void fill(){
    foreach(var old in surfaces)old.StopRenderingTimers();grid.Children.Clear();tiles.Clear();surfaces.Clear();gallery.ScrollToTop();var saved=doc.Themes??[];
-   var list=saved.Select(t=>("Saved",t)).Concat(ThemeCatalog.All.Where(x=>!saved.Any(t=>string.Equals(t.Name,x.Look.Name,StringComparison.OrdinalIgnoreCase))).Select(x=>(x.Category,x.Look))).Where(x=>category=="All"||x.Item1==category).ToArray();
+   var list=saved.Select(t=>("Saved",t)).Concat(ThemeCatalog.All.Where(x=>!saved.Any(t=>string.Equals(t.Name,x.Look.Name,StringComparison.OrdinalIgnoreCase))).Select(x=>(x.Category,x.Look))).Where(x=>(category=="All"||x.Item1==category)&&GalleryMatch(search,x.Item2.Name,T(x.Item1),x.Item2.Font)).ToArray();
    foreach(var (group,look) in list){
-    var surface=new Surface{Width=160,Height=90};surface.Preview(ThemeLayouts.Apply(look.ApplyBackground?fallback:fallback with{Background="#5A6B70"},look));surfaces.Add(surface);
+    var surface=new Surface();surface.Preview(ThemeLayouts.Apply(look.ApplyBackground?fallback:fallback with{Background="#5A6B70"},look));surfaces.Add(surface);
     var tile=PreviewChoice(surface,look.Name,"Theme "+look.Name);tile.ToolTip=look.Name+" ("+group+")";
     tile.Click+=(_,_)=>show(look);MarkPreview(tile,ReferenceEquals(look,selection));
     tiles.Add((tile,look));grid.Children.Add(tile);
    }
-   if(list.Length==0)grid.Children.Add(new TextBlock{Text="Adjust a theme and choose Save theme.",TextWrapping=TextWrapping.Wrap,Foreground=TextMuted,Margin=new Thickness(4,16,0,0)});
+   if(list.Length==0)grid.Children.Add(search.Text.Trim().Length>0?NoGalleryResults(search):new TextBlock{Text=T("Adjust a theme and choose Save theme."),TextWrapping=TextWrapping.Wrap,Foreground=TextMuted,Margin=new Thickness(4,16,0,0)});
   }
   void filterButton(Button choice,bool on){
-   choice.Background=on?Ui.Control:Ui.Clear;choice.BorderBrush=on?Ui.Edge:Ui.Clear;choice.Foreground=on?Ui.Text:Ui.Soft;
+   choice.Background=on?Ui.Blue:Ui.Clear;choice.BorderBrush=Ui.Clear;choice.MinHeight=30;choice.Foreground=on?Ui.Text:Ui.Soft;
    AutomationProperties.SetItemStatus(choice,on?T("On"):T("Off"));
   }
   foreach(var c in new[]{"All","Saved"}.Concat(ThemeCatalog.All.Select(x=>x.Category).Distinct())){
@@ -90,7 +117,7 @@ public partial class MainWindow{
    Rebase(doc with{Library=doc.Library.Select(x=>x.Id==p.Id?SlideEdits.Style(p,ids,t,(designList.SelectedItem as ThemeSlide)?.Name):x).ToArray(),Themes=builtIn?doc.Themes:kept(t),Looks=builtIn?doc.Looks:LooksWith(t)});state.Text=$"{t.Name} applied to {(ids.Length==1?"1 slide":ids.Length+" slides")} in {p.Title}. The live screen changes when you next take a slide.";w.Close();
   }catch(Exception e){hint.Text=e.Message;}}
   if(slide!=null){
-   var presentation=Primary(Mini("Apply to presentation",()=>apply(2)));presentation.MinHeight=32;presentation.Margin=new Thickness(0,0,0,6);where.Children.Add(presentation);
+   var presentation=Primary(Mini("Apply to presentation",()=>apply(2)));presentation.MinHeight=36;presentation.Margin=new Thickness(0,0,0,7);use.Children.Add(presentation);
    var narrower=new UniformGrid{Rows=1,Margin=new Thickness(-3,0,-3,6)};
    narrower.Children.Add(Mini("Apply to this slide",()=>apply(0)));
    if(p0!.Groups.Any(g=>g.CueIds.Contains(slide.Id)))narrower.Children.Add(Mini("Apply to this group",()=>apply(1)));
@@ -98,12 +125,12 @@ public partial class MainWindow{
     action.Margin=new Thickness(3,0,3,0);
     if(action.Content is string text_)action.Content=new TextBlock{Text=text_,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};
    }
-   where.Children.Add(narrower);
+   use.Children.Add(narrower);
   }
   var row=new WrapPanel{Margin=new Thickness(0,6,0,0)};where.Children.Add(row);
   row.Children.Add(Mini("Save theme",()=>{try{var t=read();Rebase(doc with{Themes=kept(t),Looks=LooksWith(t)});selection=t;fill();hint.Text=t.Name+" saved in this workspace.";}catch(Exception e){hint.Text=e.Message;}}));
   if(slide!=null)row.Children.Add(Mini("Start from this slide's look",()=>{if(SlideEdits.LookOf(slide.Visual,slide.Name+" style") is Theme t)show(t);else hint.Text="This slide has no text to copy from.";}));
-  var layoutPanel=new StackPanel{Margin=new Thickness(0,6,0,0)};designList.ToolTip="Layouts match slides by the number of text boxes. Text fills each box in order.";layoutPanel.Children.Add(designList);var layoutRow=new WrapPanel{Margin=new Thickness(0,6,0,0)};layoutPanel.Children.Add(layoutRow);side.Children.Add(new Expander{Header="Slide layouts",Content=layoutPanel,Margin=new Thickness(0,10,0,0)});
+  var layoutPanel=new StackPanel{Margin=new Thickness(0,6,0,0)};designList.ToolTip="Layouts match slides by the number of text boxes. Text fills each box in order.";layoutPanel.Children.Add(designList);var layoutRow=new WrapPanel{Margin=new Thickness(0,6,0,0)};layoutPanel.Children.Add(layoutRow);side.Children.Add(new Expander{Header=T("Slide layouts"),Content=layoutPanel,Margin=new Thickness(0,10,0,0)});
   void keepDesigns(ThemeSlide[] next,string? pick){designs=next;designList.ItemsSource=next;designList.SelectedItem=next.FirstOrDefault(x=>x.Name==pick);render();hint.Text="Save the theme to keep its slide layouts.";}
   string unused(string start){for(int i=1;;i++){var n=i==1?start:start+" "+i;if(designs.All(x=>x.Name!=n))return n;}}
   layoutRow.Children.Add(Mini("Add this slide",()=>{var n=Prompt("Name this slide layout",unused(slide?.Name??"Words"));if(string.IsNullOrWhiteSpace(n))return;n=unused(n.Trim());keepDesigns([..designs,new(n,sample with{Elements=ObjectGroups.Copy(sample.Elements)})],n);},"Add the chosen slide as a layout"));
@@ -112,6 +139,7 @@ public partial class MainWindow{
   foreach(var box in new[]{name,bg,gradientBg,fg,font,size,gradient,stroke,width,shadow,offset,soft})box.TextChanged+=(_,_)=>render();align.SelectionChanged+=(_,_)=>render();foreach(var c in new[]{bold,italic,applyBg})c.Click+=(_,_)=>render();
   w.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&System.Windows.Input.Keyboard.FocusedElement is not ComboBox{IsDropDownOpen:true}){w.Close();e.Handled=true;}else if(e.Key is Key.F8 or Key.F9)e.Handled=DispatchOperatorKey(e.Key,System.Windows.Input.Keyboard.Modifiers,e.IsRepeat,OperatorInputFocus.Editing);};
   w.Closed+=(_,_)=>{themeWindow=null;preview.StopRenderingTimers();foreach(var x in surfaces)x.StopRenderingTimers();};
+  search.TextChanged+=(_,_)=>fill();
   fill();show(tiles[0].Look);if(verify){w.Opacity=0;w.ShowActivated=false;}w.Show();if(verify){w.UpdateLayout();SaveVisual("themes.png",root);}
  }
 }

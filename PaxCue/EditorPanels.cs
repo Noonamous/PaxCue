@@ -11,7 +11,7 @@ using Studio.Core;
 namespace PresenterStudio;
 // The bar above the slide, the object list, and the small controls the inspector is built from.
 public sealed partial class VisualEditor{
- static readonly Brush On=Ui.C("#31508F"),Nothing=Ui.Clear;
+ static readonly Brush On=Ui.Blue,Nothing=Ui.Clear;
  readonly StackPanel insertTools=new(){Orientation=Orientation.Horizontal},wordTools=new(){Orientation=Orientation.Horizontal},shapeTools=new(){Orientation=Orientation.Horizontal},slideTools=new(){Orientation=Orientation.Horizontal};
  readonly TextBox sizeShown=new(){Width=52,Padding=new Thickness(2,4,2,4),TextAlignment=TextAlignment.Center,Margin=new Thickness(0)};readonly TextBlock fontShown=new(){TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center,Width=108,TextAlignment=TextAlignment.Left};
  readonly Border inkShown=new(){Height=4,Width=17,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Bottom},fillShown=new(){Width=18,Height=18,CornerRadius=new CornerRadius(5),BorderBrush=Ui.Edge,BorderThickness=new Thickness(1)},paperShown=new(){Width=18,Height=18,CornerRadius=new CornerRadius(5),BorderBrush=Ui.Edge,BorderThickness=new Thickness(1)};
@@ -41,7 +41,7 @@ public sealed partial class VisualEditor{
   Button fillKey=null!;fillKey=Tool(Chip(fillShown,"Fill"),"Fill color",()=>PickColor(fillKey,color,false),70);into(shapeTools,fillKey);
   Button paperKey=null!;paperKey=Tool(Chip(paperShown,"Background"),"Background color",()=>PickColor(paperKey,background,false,ApplyBackground),112);into(slideTools,paperKey,Tool(Ui.Words("Gradient and motion…"),"Gradient and motion…",EditBackgroundEffects,150));if(!stageMode)into(slideTools,Tool(Ui.Words("Living background…"),"Living background…",EditLiving,140));
   var arrangeFace=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};arrangeFace.Children.Add(Ui.Picture("Group"));var label=Ui.Words("Arrange");label.Margin=new Thickness(7,0,0,0);arrangeFace.Children.Add(label);arrangeKey=Tool(arrangeFace,"Arrange objects",()=>ArrangePopup(arrangeKey),88);
-  var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(8,6,8,6),HorizontalAlignment=HorizontalAlignment.Left};into(row,insertTools,wordTools,shapeTools,slideTools,arrangeKey);return row;
+  return FormatTools(label,fontKey);
  }
  static StackPanel Chip(Border swatch,string text){var p=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};p.Children.Add(swatch);var t=Ui.Words(text);t.Margin=new Thickness(7,0,0,0);p.Children.Add(t);return p;}
  static string Spaced(ShapeType kind)=>kind==ShapeType.Path?"Drawing":System.Text.RegularExpressions.Regex.Replace(kind.ToString(),"(?<=[a-z])(?=[A-Z])"," ");
@@ -87,9 +87,11 @@ public sealed partial class VisualEditor{
  internal static string LayerName(Element e){
   if(e.Name!=null)return e.Name;var first=e.Type is ShapeType.Image or ShapeType.Video?System.IO.Path.GetFileName(e.Value):e.Type==ShapeType.Path?"Drawing":e.Type==ShapeType.SlideView?e.Value+" slide":e.Type==ShapeType.Web?WebAddress.Host(e.Value):e.Binding!="None"?e.Binding:e.Value.Trim().Split('\n')[0].Trim();return first==""?Spaced(e.Type):first.Length>60?first[..60]:first;
  }
+ readonly Dictionary<Guid,Action<Element>> layerCaptions=[];
  void FillLayers(){
+  layerCaptions.Clear();
   objects.Items.Clear();foreach(var e in author.Current.Elements.Reverse()){
-   var row=new DockPanel{Height=28};
+   var row=new DockPanel{Height=32};
    Button small(string glyph,string name,bool strong,Action run){
     var b=Tool(Ui.Glyph(glyph,13,strong?Brushes.White:Ui.Text),name,run,26);
     b.Height=26;b.Margin=new Thickness(0);
@@ -97,8 +99,18 @@ public sealed partial class VisualEditor{
    }
    var name=LayerName(e);var eye=small(e.Hidden?"\uED1A":"\uE7B3",e.Hidden?"Show "+name:"Hide "+name,e.Hidden,()=>Show_([e.Id],e.Hidden));DockPanel.SetDock(eye,Dock.Right);var hold=small(e.Locked?"\uE72E":"\uE785",e.Locked?"Unlock "+name:"Lock "+name,e.Locked,()=>{CommitWords();CommitFields();author.Commit(ObjectGroups.Mark(author.Current,[e.Id],e.Locked?"Unlock":"Lock"));Refresh();});DockPanel.SetDock(hold,Dock.Right);row.Children.Add(eye);row.Children.Add(hold);
    FrameworkElement kind=LayerGlyph(e)==""?new Border{Width=12,Height=12,CornerRadius=new CornerRadius(e.Type==ShapeType.Ellipse?6:3),Background=ColorPicker.Parse(e.Color) is Color c?new SolidColorBrush(c):null,BorderBrush=Ui.Edge,BorderThickness=new Thickness(1)}:Ui.Glyph(LayerGlyph(e),12,Ui.Soft);kind.Width=kind is Border?12:18;kind.Margin=new Thickness((e.ObjectGroup!=null?14:4)+(kind is Border?3:0),0,kind is Border?10:7,0);row.Children.Add(kind);
-   var label=new TextBlock{Text=name,FontSize=12,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Opacity=e.Hidden?.75:1,ToolTip=name};row.Children.Add(label);
+   var label=new TextBlock{Text=name,FontSize=13,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Opacity=e.Hidden?.75:1,ToolTip=name};row.Children.Add(label);
    var item=new ListBoxItem{Content=row,Tag=e.Id,Padding=new Thickness(2,1,2,1)};AutomationProperties.SetName(item,name);item.PreviewMouseLeftButtonDown+=(_,m)=>{layerPress=m.GetPosition(objects);layerHeld=m.OriginalSource is DependencyObject d&&Above<Button>(d)==null&&Above<TextBox>(d)==null?e.Id:null;};
+   layerCaptions[e.Id]=current=>{
+    if(!row.Children.Contains(label))return;
+    var caption=LayerName(current);
+    if(label.Text==caption)return;
+    label.Text=caption;
+    label.ToolTip=caption;
+    AutomationProperties.SetName(item,caption);
+    Ui.Named(eye,(current.Hidden?"Show ":"Hide ")+caption);
+    Ui.Named(hold,(current.Locked?"Unlock ":"Lock ")+caption);
+   };
    item.MouseDoubleClick+=(_,m)=>{if(m.OriginalSource is DependencyObject d&&(Above<Button>(d)!=null||Above<TextBox>(d)!=null))return;RenameLayer(e.Id,row,label);m.Handled=true;};objects.Items.Add(item);
   }
   SyncList();
@@ -120,7 +132,7 @@ public sealed partial class VisualEditor{
   objects.Drop+=(_,e)=>{DropMark.Clear();if(e.Data.GetData(LayerDrag) is not string text)return;var (row,over)=spot(e);if(row==null)return;var ids=text.Split(',').Select(Guid.Parse).ToHashSet();Guarded(()=>{CommitWords();CommitFields();int at=Array.FindIndex(author.Current.Elements,x=>x.Id==(Guid)row.Tag);author.Commit(CanvasEdits.Restack(author.Current,ids,over?at+1:at));Refresh();});e.Handled=true;};
  }
  // ---- Inspector parts -----------------------------------------------------------------------
- static Expander Section(string title,bool open,params UIElement[] inside){var p=new StackPanel{Margin=new Thickness(0,0,0,12)};foreach(var e in inside)p.Children.Add(e);return new Expander{Header=Ui.T(title),IsExpanded=open,Content=p};}
+ static Expander Section(string title,bool open,params UIElement[] inside){var p=new StackPanel{Margin=new Thickness(0,0,0,12)};foreach(var e in inside)p.Children.Add(e);return new Expander{Header=Ui.T(title),IsExpanded=open,Content=p,FontSize=13,Margin=new Thickness(0,3,0,1)};}
  /// <summary>Drag the label of a number sideways to change it. The slide follows at once.</summary>
  void Scrub(TextBlock label,TextBox box,double step,double low,double high){
   label.Cursor=Cursors.SizeWE;label.Background=Brushes.Transparent;Point? start=null;double was=0;
@@ -141,7 +153,7 @@ public sealed partial class VisualEditor{
   var wrap=new WrapPanel{Margin=new Thickness(0,0,-8,0)};var saved=(Owner as MainWindow)?.SavedThemes??[];
   foreach(var t in saved.Concat(ThemeCatalog.All.Select(x=>x.Look)).DistinctBy(t=>t.Name)){
    var face=new Border{Height=46,CornerRadius=new CornerRadius(6),Background=ColorPicker.Parse(t.Background) is {A:>0} c?t.BackgroundEffect?.EndColor is string to&&ColorPicker.Parse(to) is Color d?Shade.Line(c,d,t.BackgroundEffect.Angle):new SolidColorBrush(c):Ui.Control,Child=new TextBlock{Text="Aa",FontFamily=new FontFamily(t.Font),FontSize=20,FontWeight=t.Bold?FontWeights.Bold:FontWeights.Normal,FontStyle=t.Italic?FontStyles.Italic:FontStyles.Normal,Foreground=ColorPicker.Parse(t.Color) is Color ink?new SolidColorBrush(ink):Ui.Text,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
-   var whole=new StackPanel();whole.Children.Add(face);var name=Ui.Words(t.Name,11,Ui.Soft);name.ToolTip=t.Name;name.Margin=new Thickness(2,3,2,2);whole.Children.Add(name);var b=Tool(whole,"Use the theme "+t.Name,()=>{CommitWords();CommitFields();author.Commit(ThemeLayouts.Apply(author.Current,t));Refresh();info.Text=t.Name+" is on this slide.";},82);b.Height=double.NaN;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Margin=new Thickness(0,0,6,4);wrap.Children.Add(b);
+   var whole=new StackPanel();whole.Children.Add(face);var name=Ui.Words(t.Name,12,Ui.Soft);name.ToolTip=t.Name;name.Margin=new Thickness(2,3,2,2);whole.Children.Add(name);var b=Tool(whole,"Use the theme "+t.Name,()=>{CommitWords();CommitFields();author.Commit(ThemeLayouts.Apply(author.Current,t));Refresh();info.Text=t.Name+" is on this slide.";},82);b.Height=double.NaN;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Margin=new Thickness(0,0,6,4);wrap.Children.Add(b);
   }
   return wrap;
  }

@@ -16,9 +16,29 @@ public partial class MainWindow{
   var list=new List<LanguageChoice>{new("","English"),new("es","Español"),new("fr","Français"),new("de","Deutsch"),new("pt","Português")};
   if(Directory.Exists(LanguageFolder))foreach(var f in Directory.EnumerateFiles(LanguageFolder,"*.json").Take(50)){var id=Path.GetFileNameWithoutExtension(f);if(list.All(l=>l.Id!=id))list.Add(new(id,id));}return list.ToArray();
  }
- static void UseLanguage(string id){
-  words=[];if(id=="")return;int column=Array.IndexOf(["","es","fr","de","pt"],id);if(column>0)foreach(var line in Phrases.Split('\n').Concat(PanelPhrases.Split('\n')).Concat(ProductionPhrases.Split('\n')).Concat(ProductionDesignPhrases.Split('\n')).Concat(InputSafetyPhrases.Split('\n')).Concat(AutomationDesignPhrases.Split('\n')).Concat(StageDesignPhrases.Split('\n')).Concat(ShortcutDesignPhrases.Split('\n')).Concat(StaffDesignPhrases.Split('\n')).Concat(ConsolePhrases.Split('\n')).Concat(OutputPhrases.Split('\n')).Concat(ChartPhrases.Split('\n')).Concat(ChartDesignPhrases.Split('\n')).Concat(AccessPhrases.Split('\n')).Concat(ReliabilityPhrases.Split('\n')).Concat(RecoveryDesignPhrases.Split('\n')).Concat(PackageGuardPhrases.Split('\n')).Concat(RundownPhrases.Split('\n')).Concat(DisplayLossPhrases.Split('\n'))){var p=line.Trim('\r').Split('|');if(p.Length==5)words[p[0]]=p[column];}
-  try{var file=Path.Combine(LanguageFolder,Path.GetFileName(id)+".json");if(File.Exists(file)&&new FileInfo(file).Length<1_000_000)foreach(var (k,v) in JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(file))??[])if(!string.IsNullOrEmpty(v))words[k]=v;}catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException){}
+ static void UseLanguage(string id)=>words=ReadPhrases(id);
+ static Dictionary<string,string> ReadPhrases(string id){
+  var translated=new Dictionary<string,string>();if(id=="")return translated;int column=Array.IndexOf(["","es","fr","de","pt"],id);if(column>0)foreach(var line in Phrases.Split('\n').Concat(PanelPhrases.Split('\n')).Concat(ProductionPhrases.Split('\n')).Concat(ProductionDesignPhrases.Split('\n')).Concat(InputSafetyPhrases.Split('\n')).Concat(AutomationDesignPhrases.Split('\n')).Concat(StageDesignPhrases.Split('\n')).Concat(ShortcutDesignPhrases.Split('\n')).Concat(StaffDesignPhrases.Split('\n')).Concat(ConsolePhrases.Split('\n')).Concat(OutputPhrases.Split('\n')).Concat(ChartPhrases.Split('\n')).Concat(ChartDesignPhrases.Split('\n')).Concat(AccessPhrases.Split('\n')).Concat(ReliabilityPhrases.Split('\n')).Concat(RecoveryDesignPhrases.Split('\n')).Concat(PackageGuardPhrases.Split('\n')).Concat(RundownPhrases.Split('\n')).Concat(DisplayLossPhrases.Split('\n')).Concat(ServicePhrases.Split('\n')).Concat(OperatorPhrases.Split('\n')).Concat(DeskPhrases.Split('\n')).Concat(StreamingEncoderPhrases.Split('\n')).Concat(StreamDestinationPhrases.Split('\n')).Concat(RecordingLimitPhrases.Split('\n')).Concat(CaptureSoundPhrases.Split('\n'))){var p=line.Trim('\r').Split('|');if(p.Length==5)translated[p[0]]=p[column];}
+  try{var file=Path.Combine(LanguageFolder,Path.GetFileName(id)+".json");if(File.Exists(file)&&new FileInfo(file).Length<1_000_000)foreach(var (k,v) in JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(file))??[])if(!string.IsNullOrEmpty(v)&&SamePlaces(k,v))translated[k]=v;}catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException){}
+  return translated;
+ }
+ /// <summary>
+ /// A text with places for numbers or names, such as "{0} min left", is only taken with the same places. Otherwise filling them in would fail, and some are filled in beside a recording.
+ /// </summary>
+ internal static bool SamePlaces(string text,string said){
+  static string places(string s)=>string.Join(",",System.Text.RegularExpressions.Regex.Matches(s,@"\{(\d+)").Select(m=>m.Groups[1].Value).Distinct().Order());
+  if(places(text)=="")return true;
+  try{_=string.Format(said,Enumerable.Repeat<object>(0,10).ToArray());}catch(FormatException){return false;}
+  return places(text)==places(said);
+ }
+ /// <summary>What a part of the program says about a failure, in the language of the desk. Some end with a path, a number or the words of the system. Those stay as they are.</summary>
+ internal static string Reason(Exception e)=>Reason(e.Message);
+ internal static string Reason(string said){
+  if(T(said) is var whole&&whole!=said)return whole;
+  foreach(System.Text.RegularExpressions.Match end in System.Text.RegularExpressions.Regex.Matches(said,@" at(?= )|(?=: )|(?= \()")){
+   string head=said[..(end.Index+end.Length)];if(T(head) is var known&&known!=head)return known+said[head.Length..];
+  }
+  return said;
  }
  const string Phrases="""
 File|Archivo|Fichier|Datei|Arquivo
@@ -87,7 +107,7 @@ Relink missing media…|Buscar medios perdidos…|Relier les médias manquants�
 Unused media…|Medios sin usar…|Médias inutilisés…|Unbenutzte Medien…|Mídia não usada…
 Start / stop recording|Iniciar / detener grabación|Démarrer / arrêter l'enregistrement|Aufnahme starten / stoppen|Iniciar / parar gravação
 Recording quality…|Calidad de grabación…|Qualité d'enregistrement…|Aufnahmequalität…|Qualidade da gravação…
-Start / stop RTMP or SRT stream|Iniciar / detener transmisión RTMP o SRT|Démarrer / arrêter le flux RTMP ou SRT|RTMP- oder SRT-Stream starten / stoppen|Iniciar / parar transmissão RTMP ou SRT
+Start / stop streaming|Iniciar / detener transmisión|Démarrer / arrêter la diffusion|Stream starten / stoppen|Iniciar / parar transmissão
 Open and close screens…|Abrir y cerrar pantallas…|Ouvrir et fermer les écrans…|Bildschirme öffnen und schließen…|Abrir e fechar telas…
 Set up saved screens…|Configurar pantallas…|Configurer les écrans…|Bildschirme einrichten…|Configurar telas…
 Looks…|Apariencias…|Apparences…|Looks…|Visuais…

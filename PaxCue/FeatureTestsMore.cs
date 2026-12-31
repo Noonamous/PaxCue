@@ -82,6 +82,34 @@ public static partial class FeatureTests{
   static bool fails2(Action a){try{a();return false;}catch(IOException){return true;}}
   // Song report.
   var day=new DateOnly(2026,12,20);var uses=SongUsage.Add(SongUsage.Add(SongUsage.Add([],new(day,"=Song","77","A")),new(day,"=Song","77","A")),new(day.AddDays(7),"=Song","77","A"));need(uses.Length==2&&SongUsage.Add(uses,new(day,"None","","")).Length==2&&SongUsage.Report(uses,day,day.AddDays(30)).Contains("\"77\",\"'=Song\",\"A\",2,\"2026-12-20; 2026-12-27\"")&&!SongUsage.Report(uses,day.AddDays(1),day.AddDays(2)).Contains("Song\""),"song report");
+  // The song list never holds up the caller, whatever the disk does, and never says saved when it is not.
+  {var patience=TimeSpan.FromSeconds(20);var brief=TimeSpan.FromMilliseconds(50);SongUse sung(string n)=>new(day,"S"+n,n,"A");static string ids(IEnumerable<SongUse>? list)=>list==null?"unknown":string.Join(",",list.Select(u=>u.Ccli));
+   int reads=0;using var disk=new ManualResetEventSlim();SongUse[] stored=[];bool broken=false;
+   SongUse[] load(string _){Interlocked.Increment(ref reads);disk.Wait(patience);if(broken)throw new IOException("Synthetic");return [sung("1")];}
+   void store(string _,SongUse[] all){if(broken)throw new IOException("Synthetic");stored=all;}
+   var noted=new SongUsageLog("",load,store);noted.Add(sung("2"));noted.Add(sung("3"));noted.Add(sung("3"));noted.Add(new(day,"None","","A"));
+   var early=Wait(noted.Look(brief));need(early is {State:SongListState.Busy,Saved:null}&&ids(early.Waiting)=="2,3"&&noted.Finish(brief)==SongListState.Busy,"while the disk does not answer, songs are noted and nothing counts as saved");
+   disk.Set();need(noted.Finish(patience)==SongListState.Saved&&ids(stored)=="1,2,3"&&reads==1,"every waiting song is written once and in order, after one read");
+   stored=[];noted.Add(sung("2"));var late=Wait(noted.Look(patience));need(late is {State:SongListState.Saved,Waiting.Length:0}&&ids(late.Saved)=="1,2,3"&&stored.Length==0&&reads==1,"a listed song is not written again, and a later look does not read again");
+   broken=true;noted.Add(sung("4"));var stuck=Wait(noted.Look(patience));need(stuck.State==SongListState.Failed&&ids(stuck.Saved)=="1,2,3"&&ids(stuck.Waiting)=="4"&&noted.Finish(patience)==SongListState.Failed,"a failed write is neither saved nor lost");
+   broken=false;noted.Bring([sung("5")],list=>[..list,sung("5")]);need(noted.Close(patience)==SongListState.Saved&&ids(stored)=="1,2,3,4,5","what failed before is written with the next");
+   noted.Add(sung("6"));need(noted.Finish(patience)==SongListState.Saved&&ids(stored)=="1,2,3,4,5","after closing nothing more is taken");
+   broken=true;noted=new("",load,store);var unread=Wait(noted.Look(patience));need(unread is {State:SongListState.Failed,Saved:null},"a list that cannot be read is not shown as empty");
+   // A damaged list on disk is left as it is. What was shown waits, and is added once the file is good again.
+   var home=Path.Combine(Path.GetTempPath(),"ps-songs-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(home);var file=Path.Combine(home,"song-usage.json");
+   try{
+    var good=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[]{sung("1"),sung("2")});
+    foreach(var (what,bytes) in new (string,byte[])[]{("cut off",good[..^9]),("nothing",[]),("null","null"u8.ToArray()),("something else","{\"Day\":1}"u8.ToArray()),("an empty record","[null]"u8.ToArray()),
+     ("a record without a number","[{\"Day\":\"2026-12-20\",\"Title\":\"S9\",\"Author\":\"A\"}]"u8.ToArray()),("a record without a day","[{\"Title\":\"S9\",\"Ccli\":\"9\",\"Author\":\"A\"}]"u8.ToArray()),("too large",new byte[SongUsage.Largest])}){
+     File.WriteAllBytes(file,bytes);var live=new SongUsageLog(file);live.Add(sung("3"));live.Add(sung("1"));var hurt=Wait(live.Look(patience));
+     need(hurt is {State:SongListState.Failed,Saved:null}&&ids(hurt.Waiting)=="3,1"&&live.Finish(patience)==SongListState.Failed&&Directory.GetFiles(home).Length==1&&File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes),"a damaged song list was replaced, or called saved: "+what);
+     File.WriteAllBytes(file,good);var healed=Wait(live.Look(patience));
+     need(healed is {State:SongListState.Saved,Waiting.Length:0}&&ids(healed.Saved)=="1,2,3"&&live.Close(patience)==SongListState.Saved&&ids(SongUsage.Load(file))=="1,2,3","after a repair every song is there once: "+what);
+    }
+    File.Delete(file);Directory.CreateDirectory(file);var barred=new SongUsageLog(file);barred.Add(sung("1"));need(barred.Close(patience)==SongListState.Failed,"a file that cannot be opened is not a list that is not there");
+    Directory.Delete(file);var fresh=new SongUsageLog(file);fresh.Add(sung("1"));need(fresh.Close(patience)==SongListState.Saved&&ids(SongUsage.Load(file))=="1","a list that is not there starts empty");
+    File.WriteAllText(file,"[null,{\"Day\":\"2026-12-20\",\"Title\":\"S9\",\"Ccli\":\"9\",\"Author\":\"A\"}]");need(ids(SongUsage.Read(file))=="9","the list of an earlier PaxCue is taken in as far as it can be read");
+   }finally{Directory.Delete(home,true);}}
   // Planning Center, against a pretend account.
   using(var pc=new PlanningCenter("id","secret",new("http://127.0.0.1/services/v2/"),new Mock())){
    var types=Wait(pc.ServiceTypes());need(types.Length==2&&types[1].Name=="Evening","service types over two pages");var plan=Wait(pc.Plans("1")).Single();var items=Wait(pc.Items("1",plan.Id));need(items.Length==3&&items[0].Kind=="header"&&items[1].Ccli=="1234567"&&items[1].Sequence.SequenceEqual(new[]{"Verse 1","Chorus","Chorus"}),"plan items in order");

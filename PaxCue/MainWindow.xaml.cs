@@ -19,11 +19,19 @@ public partial class MainWindow:Window{
  readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(500)};
  bool refreshing, easyView, tableView; double cardWidth=220;
  public MainWindow(){
-  InitializeComponent();if(!verify)PaxIdentity.Start(this);PrepareWorkspaceStartup();if(!verify)PrepareRehearsal();audiencePreview.Bus=media;media.Status+=s=>state.Text=s;media.PlaybackFailure+=message=>{decoderErrors++;lastDecoderError=message;};engine=new(doc);media.MarkerReached+=marker=>Attempt(()=>engine.Execute(marker.Actions));playlist=InitialPlaylist();engine.LoadDraft(doc,playlist);committedPlaylist=playlist;if(!verify&&startupDemo!=null&&sessionPrefs.RehearsalStage is string layout&&BuiltinLayouts.Contains(layout))engine.Execute(new CueAction(ActionKind.SetStage,Argument:layout));engine.Changed+=s=>{TrackUsage(s);Draw();};Build();InitializeDecks();InitLiveInput();Refresh();InitAutomation();InitWorkspaceSession();InitStreaming();if(!verify&&sessionPrefs.SundayView)SetSundayView(true);if(!verify&&sessionPrefs.Buttons)SetButtons(true);ResumeShowApi();ResumeLighting();recordTimer.Tick+=(_,_)=>RecordFrame();
-  timer.Tick+=(_,_)=>{engine.ExpireStageMessage();engine.ExpireOverlays();stagePreview.InvalidateVisual();audiencePreview.InvalidateVisual();multiAudience?.InvalidateVisual();multiStage?.InvalidateVisual();InvalidateDashboard();foreach(var s in outputs.Values)s.InvalidateVisual();UpdateTransport();UpdateNamedTimers();UpdateStageMessageStatus();UpdateStatusLine();SampleHealth();RecoveryTick();};timer.Start();
+  InitializeComponent();
+#if !PAX_CLASSIC && !MAC
+  if(!verify)FitOperatorArea(SystemParameters.WorkArea);
+#endif
+  if(!verify)PaxIdentity.Start(this);PrepareWorkspaceStartup();if(!verify)PrepareRehearsal();audiencePreview.Bus=media;media.Status+=s=>state.Text=s;media.PlaybackFailure+=message=>{decoderErrors++;lastDecoderError=message;};engine=new(doc);media.MarkerReached+=marker=>Attempt(()=>engine.Execute(marker.Actions));playlist=InitialPlaylist();engine.LoadDraft(doc,playlist);committedPlaylist=playlist;if(!verify&&startupDemo!=null&&sessionPrefs.RehearsalStage is string layout&&BuiltinLayouts.Contains(layout))engine.Execute(new CueAction(ActionKind.SetStage,Argument:layout));engine.Changed+=s=>{rehearsalTiming?.Mark("published");
+#if !MAC
+   ObserveCaptureControls();
+#endif
+   TrackUsage(s);Draw();};Build();InitializeDecks();InitLiveInput();Refresh();InitAutomation();InitWorkspaceSession();InitServiceGuard();InitStreaming();if(!verify&&sessionPrefs.SundayView)SetSundayView(true);if(!verify&&sessionPrefs.Buttons)SetButtons(true);ResumeShowApi();ResumeLighting();recordTimer.Tick+=(_,_)=>RecordFrame();
+  timer.Tick+=(_,_)=>{engine.ExpireStageMessage();engine.ExpireOverlays();stagePreview.InvalidateVisual();audiencePreview.InvalidateVisual();multiAudience?.InvalidateVisual();multiStage?.InvalidateVisual();InvalidateDashboard();foreach(var s in outputs.Values)s.InvalidateVisual();UpdateTransport();UpdateNamedTimers();UpdateStageMessageStatus();WatchSound();UpdateStatusLine();SampleHealth();RecoveryTick();GuardTick();};timer.Start();
   SystemEvents.DisplaySettingsChanging+=DisplayChanging;SystemEvents.DisplaySettingsChanged+=DisplayChanged;
   WebPages.Shared.Status+=m=>Dispatcher.BeginInvoke(()=>{state.Text=m;});
-  Closed+=(_,_)=>{WebPages.Shared.Dispose();StopLink();StopVolunteerPage();SetButtons(false);StopShowApi();StopLighting();StopCitp();StopLtc();StopNdi();StopTimecode();recordingClosing=true;streamShutdown=true;AbortStream();StopRecording();StopAudioInput();deviceRouter.Dispose();programAudio.Dispose();inputPulse.Stop();networkVideo.Dispose();liveInput.Dispose();midiGeneration++;midiInput?.Dispose();localControl?.Dispose();webControl?.Dispose();StopRemotePicture();timer.Stop();timelineTimer.Stop();StopAutomation();media.Dispose();SystemEvents.DisplaySettingsChanging-=DisplayChanging;SystemEvents.DisplaySettingsChanged-=DisplayChanged;foreach(var w in outputs.Keys.ToArray())w.Close();};
+  Closed+=(_,_)=>{WebPages.Shared.Dispose();StopLink();StopVolunteerPage();SetButtons(false);StopShowApi();StopLighting();StopCitp();StopLtc();StopNdi();StopTimecode();recordingClosing=true;streamShutdown=true;AbortStream();StopRecording();StopAudioInput();deviceRouter.Dispose();programAudio.Dispose();inputPulse.Stop();networkVideo.Dispose();liveInput.Dispose();midiGeneration++;midiInput?.Dispose();localControl?.Dispose();webControl?.Dispose();StopRemotePicture();timer.Stop();timelineTimer.Stop();StopAutomation();media.Dispose();SystemEvents.DisplaySettingsChanging-=DisplayChanging;SystemEvents.DisplaySettingsChanged-=DisplayChanged;foreach(var w in outputs.Keys.ToArray())w.Close();LeaveProfile(TimeSpan.FromSeconds(2));};
   if(welcomeDue)ContentRendered+=FirstWelcome;
   if(verify){LetMouseThrough();Opacity=0;ShowInTaskbar=false;ShowActivated=false;Loaded+=(_,_)=>Verify();}
  }
@@ -95,13 +103,23 @@ public partial class MainWindow:Window{
  }
  Window Dialog(string caption,Panel panel,double width,double height){
   var w=new Window{Title=T(caption),Owner=this,Width=width,SizeToContent=SizeToContent.Height,MaxHeight=Math.Min(height,SystemParameters.WorkArea.Height),WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Panel,Foreground=TextMain,FontFamily=FontFamily,FontSize=12,ShowInTaskbar=false,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Resources=Resources};
+#if !PAX_CLASSIC
+  w.Width=Math.Min(width,SystemParameters.WorkArea.Width);
+  w.FontSize=13;
+  w.UseLayoutRounding=true;
+  // Simple questions can expand to fit labels and validation text. Keep the
+  // scroll viewer for smaller working areas and extended details.
+  w.MaxHeight=Math.Min(Math.Ceiling(height*1.10),SystemParameters.WorkArea.Height);
+  w.MinWidth=Math.Min(w.Width,Math.Min(480,SystemParameters.WorkArea.Width));
+  w.MinHeight=Math.Min(w.MaxHeight,125);
+#endif
   w.ContentRendered+=(_,_)=>{var fitted=w.ActualHeight;w.SizeToContent=SizeToContent.Manual;w.Height=Math.Min(Math.Ceiling(fitted)+1,SystemParameters.WorkArea.Height);w.MaxHeight=double.PositiveInfinity;};WindowFrame.Dress(w,sheet:true);panel.Loaded+=(_,_)=>Tidy(panel);w.PreviewKeyDown+=(_,e)=>{if(IsShortcutCapture(e.OriginalSource))return;if(e.Key==Key.Escape&&!(Keyboard.FocusedElement is ComboBox{IsDropDownOpen:true})){w.Close();e.Handled=true;}else if(e.Key is Key.F8 or Key.F9 or Key.F10||e.Key==Key.System&&e.SystemKey==Key.F10)e.Handled=DispatchOperatorKey(e.Key==Key.System?e.SystemKey:e.Key,Keyboard.Modifiers,e.IsRepeat,OperatorInputFocus.Editing);};return w;
  }
  void ImagePlane(Plane p){var f=new OpenFileDialog{Filter="Pictures|*.png;*.jpg;*.jpeg;*.bmp"};if(f.ShowDialog(this)!=true)return;var scene=new Scene("Image",[new(Guid.NewGuid(),ShapeType.Image,f.FileName,0,0,1920,1080)]);engine.Execute(new CueAction(ActionKind.SetPlane,p,scene));}
  void TextPlane(Plane p){var text=Prompt(p.ToString(),"",true,"Show on audience");if(text!=null)engine.Execute(new CueAction(ActionKind.SetPlane,p,new Scene(p.ToString(),[new(Guid.NewGuid(),ShapeType.Text,text,100,p==Plane.Message?35:730,1720,210,"#FFFFFF",48)])));}
  void Macros(){var panel=new StackPanel{Margin=new Thickness(16)};var w=Dialog("Macros",panel,450,340);foreach(var m in doc.Macros)panel.Children.Add(Btn(m.Name,()=>{engine.Execute(m.Actions);w.Close();}));w.ShowDialog();}
  void Save()=>SaveWorkspace(false);
- void Open(){var f=new OpenFileDialog{Filter="PaxCue|*.presenter.json"};if(f.ShowDialog(this)==true)OpenWorkspacePath(f.FileName);}
+ void Open(){var f=new OpenFileDialog{InitialDirectory=WorkspaceDirectory(),Filter="PaxCue|*.presenter.json"};if(f.ShowDialog(this)==true)OpenWorkspacePath(f.FileName);}
  void OpenOutput(bool stage,Forms.Screen? screen,Plane? routeMask=null,DisplayProfile? profile=null){
   if(verify&&screen!=null)throw new InvalidOperationException("A rehearsal cannot open a physical display.");
   if(profile!=null&&profileWindows.Values.Any(existing=>existing.Id==profile.Id))
@@ -111,7 +129,7 @@ public partial class MainWindow:Window{
   var surf=new Surface(stage){Bus=media,LiveFrame=CurrentInput,SafeMargin=profile?.SafeMargin??0,OutputRotation=profile?.Rotate??0,OutputStyle=profile?.OutputStyle??"Program",Calibration=profile?.Calibration};var w=new Window{Title=stage?"Stage output":"Audience output",Width=850,Height=500,Content=surf,Background=Brushes.Black,Owner=this,ShowActivated=false};
   if(screen==null)WindowFrame.Dress(w);if(verify||screen!=null)w.Opacity=0;
   if(screen!=null){w.WindowStyle=WindowStyle.None;w.ResizeMode=ResizeMode.NoResize;w.WindowStartupLocation=WindowStartupLocation.Manual;SystemDesk.Cover(w,screen);}
-  w.Closed+=(_,_)=>{outputs.Remove(w);screensOff.Remove(w);profileWindows.Remove(w);frozenStageScenes.Remove(w);masks.Remove(w);destinations.Remove(w);physicalRoutes.Remove(w);surf.StopRenderingTimers();Draw();};outputs.Add(w,surf);if(profile!=null){profileWindows.Add(w,profile.Freeze(doc));if(profile.Stage&&!string.IsNullOrWhiteSpace(profile.StageLayout))frozenStageScenes.Add(w,(doc.StageTemplates??[]).FirstOrDefault(t=>t.Name==profile.StageLayout)?.Layout);}masks.Add(w,routeMask);if(screen!=null){destinations.Add(w,screen.DeviceName);physicalRoutes.Add(w,(DescribeMonitor(screen),stage));}surf.Draw(ForRoute(w,engine.State),routeMask);w.Show();if(screen!=null){var route=physicalRoutes[w];if(!OutputTopology.IsCorrect(route.Monitor,CurrentMonitors(),ObservePlacement(w))){w.Close();throw new InvalidOperationException("Output window could not be verified on the assigned display. It remained hidden.");}if(!verify)w.Opacity=1;}Draw();
+  w.Closed+=(_,_)=>{outputs.Remove(w);screensOff.Remove(w);profileWindows.Remove(w);frozenStageScenes.Remove(w);masks.Remove(w);destinations.Remove(w);physicalRoutes.Remove(w);routeHardware.Remove(w);surf.StopRenderingTimers();Draw();};outputs.Add(w,surf);if(profile!=null){profileWindows.Add(w,profile.Freeze(doc));if(profile.Stage&&!string.IsNullOrWhiteSpace(profile.StageLayout))frozenStageScenes.Add(w,(doc.StageTemplates??[]).FirstOrDefault(t=>t.Name==profile.StageLayout)?.Layout);}masks.Add(w,routeMask);if(screen!=null){destinations.Add(w,screen.DeviceName);physicalRoutes.Add(w,(DescribeMonitor(screen),stage));routeHardware[w]=SystemDesk.MonitorHardware(screen.DeviceName);}surf.Draw(ForRoute(w,engine.State),routeMask);w.Show();if(screen!=null){var route=physicalRoutes[w];if(!OutputTopology.IsCorrect(route.Monitor,CurrentMonitors(),ObservePlacement(w))){w.Close();throw new InvalidOperationException("Output window could not be verified on the assigned display. It remained hidden.");}if(!verify)w.Opacity=1;}Draw();
  }
  void DisplayChanged(object? sender,EventArgs e)=>Dispatcher.BeginInvoke(new Action(()=>{try{if(!verify)HandleTopologyChange(CurrentMonitors(),ObservePlacement);}catch{CloseUnverifiedDisplays();}}));
  protected override void OnPreviewKeyDown(KeyEventArgs e){if(PreviewOperatorKey(e)){e.Handled=true;return;}base.OnPreviewKeyDown(e);}

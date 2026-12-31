@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Studio.Core;
 namespace PresenterStudio;
@@ -20,7 +21,10 @@ public partial class MainWindow{
    if(!PrepareLauncherFixture())return;
   }
   preferenceStore=new SessionPreferenceStore(Path.Combine(launcherProfile??Path.Combine(AppPlaces.Home,"Preferences"),"session.json"));
-  sessionPrefs=preferenceStore.Read();UseLanguage(sessionPrefs.Language);
+  sessionPrefs=preferenceStore.Read();
+  // Persist a fresh profile’s chosen default on its first normal preference write.
+  if(!verify&&sessionPrefs.Theme==null)sessionPrefs=sessionPrefs with{Theme=OperatorAppearance.Current};
+  UseLanguage(sessionPrefs.Language);
   if(!verify)CheckWelcome();
   if(!sessionPrefs.RestoreLast||sessionPrefs.Recent?.FirstOrDefault() is not RecentWorkspace recent)return;
   if(verify&&!string.Equals(recent.Path,Path.Combine(launcherProfile!,"rehearsal.presenter.json"),StringComparison.OrdinalIgnoreCase)){
@@ -36,17 +40,60 @@ public partial class MainWindow{
   if(startupIssue!=null)state.Text=startupIssue;
   if(verify)return;
   // A closed app never resumes a live cue, camera, output window, or scheduled transport.
-  Closing+=(_,args)=>{
+  Closing+=BeforeClosing;
+ }
+ void BeforeClosing(object? sender,System.ComponentModel.CancelEventArgs args){
+#if !MAC
+   // A queued close on a newly responsive desk must not abort the neutral
+   // writer between the independent deadline and the next dispatcher tick.
+   if(streamRoutes.Where(r=>r.Live&&r.Watch!.Lost).ToArray() is {Length:>0} lost){args.Cancel=true;foreach(var route in lost)StopRoute(route);return;}
+#endif
    if(importOperation!=null||nativeExport!=null){args.Cancel=true;CancelDocumentTransfer();return;}
-   if(packageOperation!=null){args.Cancel=true;state.Text="A portable transfer is running. Wait or cancel it from File.";return;}if(recorder!=null||recordingOpening||recordingEnding){args.Cancel=true;if(recorder!=null)StopRecording();state.Text="Wait for recording finalization before closing PaxCue.";return;}if(streamOpening||streamEnding){args.Cancel=true;state.Text="Wait for stream connection or finalization before closing.";return;}
+   if(packageOperation!=null){args.Cancel=true;state.Text="A portable transfer is running. Wait or cancel it from File.";return;}
+   if(CaptureDelaysClosing()){args.Cancel=true;return;}
    if(!ConfirmLeave(closing:true)){args.Cancel=true;return;}
    if(savedWorkspace!=null)RememberWorkspace(savedWorkspace.Path);
-  };
  }
- void RefreshDocumentTitle(){Title="PaxCue  |  "+doc.Name+(documentDirty?" *":"");}
+ /// <summary>A recording that runs is finished first. What has not begun never begins: neither because the desk closes, nor while it asks about unsaved work.</summary>
+ bool CaptureDelaysClosing(){
+  pendingRecording=pendingStream=0; // Starts asked for by slides, also those the dispatcher has not come to. First, so that a stream that waits for the recording does not begin alone.
+  // A stream started by hand. If one destination is being sent already, only the other one is given up.
+  if(streamOpening){if(StreamSending)foreach(var route in streamRoutes.Where(r=>!r.Live).ToArray())StopRoute(route);else EndStreaming();}
+  if(recorder!=null||recordingOpening||recordingEnding||nextFile!=null){if(recorder!=null||recordingStart!=null)EndRecording();state.Text=T("Wait for recording finalization before closing PaxCue.");return true;}
+  if(streamOpening||streamEnding){state.Text=T("Wait for stream connection or finalization before closing.");return true;}
+  return false;
+ }
+ void RefreshDocumentTitle(){
+#if !PAX_CLASSIC
+  SyncWorkspaceName();
+#endif
+  Title="PaxCue  |  "+doc.Name+(documentDirty?" *":"");}
  void StorePreferences(){
-  if(preferenceStore==null||verify&&launcherProfile==null)return;
+  if(preferenceStore==null||keepingPreferences||verify&&launcherProfile==null)return;
   try{preferenceStore.Write(sessionPrefs);}catch(Exception ex){state.Text="Workspace saved; session preferences were not written: "+ex.Message;}
+ }
+ // This thread also paces a recording and a stream. While one runs, the disk work of a save is done on another thread and this one goes on drawing.
+ // The caller still gets its answer when the save has ended, as from a question on screen. Without a recording or stream nothing changes.
+ // Nothing takes the place of the workspace meanwhile: every way to do so asks WorkspaceReady first.
+ bool savingWorkspace,keepingPreferences;Func<string,Workspace,string?,SavedWorkspace> writeWorkspace=(path,show,hash)=>WorkspaceFiles.Save(path,show,hash);
+ T SaveBeside<T>(Func<T> save){
+  if(recorder==null&&liveStream==null)return save();
+  bool before=savingWorkspace;savingWorkspace=true; // A setting can be written while a save still runs. That must not end the protection of the save.
+  try{
+   var task=Task.Run(save);var frame=new DispatcherFrame();task.ContinueWith(_=>Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(()=>frame.Continue=false)),TaskScheduler.Default);
+   Dispatcher.PushFrame(frame);return task.GetAwaiter().GetResult();
+  }finally{savingWorkspace=before;}
+ }
+ void RememberSaved(string path){sessionPrefs=sessionPrefs.Touch(path,playlist);KeepPreferences(saved:true);}
+ /// <summary>For what may change while something is recorded or sent: the disk work is done beside, as for a save.</summary>
+ void KeepPreferences(bool saved=false){
+  if(preferenceStore is not {} store||keepingPreferences||verify&&launcherProfile==null)return; // One that is being kept looks for changes at its end.
+  var prefs=sessionPrefs;
+  keepingPreferences=true;
+  try{SaveBeside(()=>{store.Write(prefs);return true;});}
+  catch(Exception ex){state.Text=(saved?"Workspace saved; session":"Session")+" preferences were not written: "+ex.Message;}
+  finally{keepingPreferences=false;}
+  if(!ReferenceEquals(sessionPrefs,prefs))StorePreferences(); // A setting changed meanwhile. The newest must be the last one on disk.
  }
  void RememberWorkspace(string path){sessionPrefs=sessionPrefs.Touch(path,playlist);StorePreferences();}
  void AdoptSaved(SavedWorkspace snapshot){
@@ -59,6 +106,7 @@ public partial class MainWindow{
  // Until the editor itself has settled, neither a clean title nor a successful
  // checkpoint proves it is safe to close or replace the workspace.
  bool WorkspaceReady(bool replacing){
+  if(savingWorkspace){state.Text=T("The workspace is being saved. Try again in a moment.");return false;}
   if(!replacing&&ChartReadyForSave)return true;
   if(activeEditorMode==null||!replacing&&planner==null&&(modeSave==null||bibleMode!=null))return true;
   state.Text=T("Finish the open view first. Save or cancel your changes there, then try again.");
@@ -74,7 +122,7 @@ public partial class MainWindow{
   return CompleteLeave(answer);
  }
  bool CompleteLeave(MessageBoxResult answer){
-  if(answer==MessageBoxResult.Yes)return SaveWorkspace(false);
+  if(answer==MessageBoxResult.Yes)return SaveWorkspace(false)&&!documentDirty; // An edit made during the save is not in the file.
   if(answer is not (MessageBoxResult.No or MessageBoxResult.OK))return false;
   if(FlushRecovery())return true;
   if(!verify)MessageBox.Show(this,"The recovery checkpoint could not be saved. Save a separate copy before leaving the draft.","Draft not backed up",MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -88,8 +136,9 @@ public partial class MainWindow{
  bool SaveWorkspace(bool asCopy,bool conflictCopy=false){
   if(!CanWriteWorkspace()||!WorkspaceReady(replacing:false))return false;
   try{
-   if(!asCopy&&savedWorkspace!=null){
-    try{savedWorkspace=WorkspaceFiles.Save(savedWorkspace.Path,doc,savedWorkspace.Hash);}
+   var before=savedWorkspace;var show=doc;SavedWorkspace saved;
+   if(!asCopy&&before!=null){
+    try{saved=SaveBeside(()=>writeWorkspace(before.Path,show,before.Hash));}
     catch(WorkspaceConflictException ex){
      state.Text=ex.Message;
      if(verify)return false;
@@ -99,11 +148,11 @@ public partial class MainWindow{
    }else{
     bool fresh=requireNewWorkspaceFile||conflictCopy;
     string name=string.Concat(doc.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
-    var f=new SaveFileDialog{Filter="PaxCue|*.presenter.json",FileName=name+(fresh?" - "+T("Copy"):"")+".presenter.json",OverwritePrompt=!fresh,Title=fresh?T("Save As needs a new filename to protect the original."):T("Save workspace")};
+    var f=new SaveFileDialog{InitialDirectory=WorkspaceDirectory(),Filter="PaxCue|*.presenter.json",FileName=name+(fresh?" - "+T("Copy"):"")+".presenter.json",OverwritePrompt=!fresh,Title=fresh?T("Save As needs a new filename to protect the original."):T("Save workspace")};
     if(f.ShowDialog(this)!=true||!CanWriteWorkspace()||!WorkspaceReady(replacing:false))return false;
-    savedWorkspace=WorkspaceFiles.SaveAs(f.FileName,doc,savedWorkspace,fresh);
+    show=doc;var target=f.FileName;before=savedWorkspace;saved=SaveBeside(()=>WorkspaceFiles.SaveAs(target,show,before,fresh));
    }
-   requireNewWorkspaceFile=false;cleanDocument=doc;ResetRecovery(false);RefreshDocumentTitle();state.Text="Workspace saved: "+savedWorkspace.Path;RememberWorkspace(savedWorkspace.Path);return true;
+   savedWorkspace=saved;requireNewWorkspaceFile=false;cleanDocument=show;ResetRecovery(documentDirty);RefreshDocumentTitle();state.Text="Workspace saved: "+saved.Path;RememberSaved(saved.Path);return true;
   }catch(Exception ex){
    var message=T(ex.Message);state.Text="Save failed: "+message;
    if(!verify)MessageBox.Show(this,message,"Workspace not saved",MessageBoxButton.OK,MessageBoxImage.Error);
@@ -157,26 +206,6 @@ public partial class MainWindow{
     open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   };
 #endif
-  w.ShowDialog();
- }
- void SessionSettings(){
-  var panel=new StackPanel{Margin=new Thickness(20)};var w=Dialog("Workspace preferences",panel,600,460);
-  var restore=new CheckBox{Content=T("Reopen the last workspace at startup"),IsChecked=sessionPrefs.RestoreLast,Foreground=TextMain};
-  panel.Children.Add(restore);
-  panel.Children.Add(Note("The program starts blank. Outputs, input devices, media and automation stay off. Recover unsaved work from File."));
-  panel.Children.Add(Heading("Language"));
-  var languages=Languages();
-  var language=new ComboBox{ItemsSource=languages,ItemTemplate=NamedTemplate("Name"),SelectedItem=languages.FirstOrDefault(l=>l.Id==sessionPrefs.Language)??languages[0],Margin=new Thickness(0,0,0,4)};
-  System.Windows.Automation.AutomationProperties.SetName(language,T("Language"));
-  panel.Children.Add(language);
-  panel.Children.Add(Note("Restart PaxCue to change the language. Untranslated controls stay in English."));
-  var church=new CheckBox{Content=T("Hide Bible, CCLI and chord tools"),IsChecked=sessionPrefs.HideChurchTools,Foreground=TextMain,Margin=new Thickness(0,6,0,6)};panel.Children.Add(church);
-  var apply=Primary(Btn("Apply preferences",()=>{
-   sessionPrefs=sessionPrefs with{RestoreLast=restore.IsChecked==true,Language=((LanguageChoice)language.SelectedItem).Id,HideChurchTools=church.IsChecked==true};
-   StorePreferences();w.Close();
-  }));
-  var cancel=Btn("Cancel",w.Close);cancel.IsCancel=true;
-  panel.Children.Add(TransferActions(apply,cancel));
   w.ShowDialog();
  }
  void LoadDetached(Workspace v,Guid chosen,bool requireNewFile=false){

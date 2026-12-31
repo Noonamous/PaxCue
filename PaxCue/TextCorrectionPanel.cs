@@ -25,7 +25,7 @@ public partial class MainWindow{
   Surface preview(string label,int column){var stack=new StackPanel{Margin=column==0?new Thickness(0,0,6,0):new Thickness(6,0,0,0)};stack.Children.Add(Label(label));var s=new Surface{Height=170};stack.Children.Add(s);Grid.SetColumn(stack,column);compare.Children.Add(stack);return s;}
   var before=preview("Before",0);var after=preview("After",1);
   var status=Note("");status.Margin=new Thickness(0,8,0,4);panel.Children.Add(status);
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(status,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(status);
   var buttons=new WrapPanel{Margin=new Thickness(0,8,0,0),HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(buttons);TextCorrectionPlan? plan=null;Button? apply=null;
   void invalidate(){
    bool hadReview=plan!=null;plan=null;list.ItemsSource=null;if(apply!=null)apply.IsEnabled=false;

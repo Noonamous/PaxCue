@@ -1,11 +1,37 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Studio.Core;
 namespace PresenterStudio;
 
 public partial class MainWindow{
+ readonly TextBlock automaticStatus=Ui.Words("",12,Ui.Live,true);
+ Button? automationStop;
+ void BuildAutomationStop(DockPanel footer){
+  var stop=IconButton("\uE71A","Stop all automation (F10)",StopAutomation,12);
+  AutomationProperties.SetName(stop,T("Stop all automation (F10)"));
+  AutomationProperties.SetAcceleratorKey(stop,"F10");
+  automationStop=stop;stop.Content=automaticStatus;stop.Width=double.NaN;stop.MinHeight=21;stop.Padding=new Thickness(5,0,5,0);
+  stop.Visibility=Visibility.Collapsed;stop.Margin=new Thickness(0,0,12,0);
+  DockPanel.SetDock(stop,Dock.Left);footer.Children.Add(stop);
+ }
+ void SyncAutomationStatus(){
+  if(automationStop!=null){
+   var active=TimedAutomationActive;
+   automationStop.Visibility=active?Visibility.Visible:Visibility.Collapsed;
+   if(active){
+    string title=mtcChase?T("Timecode"):runner?.Phase==RunPhase.Running?T("Timeline running"):
+     autoFollow.Armed?T("Auto-advance armed"):calendarArmed?T("Calendar armed"):
+     runner?.Phase==RunPhase.Interrupted?T("Timeline interrupted"):T("Timeline paused");
+    automaticStatus.Text=title+"    "+T("Stop")+"  F10";
+    automaticStatus.Foreground=runner?.Phase==RunPhase.Interrupted?Bad:Warn;
+    AutomationProperties.SetItemStatus(automationStop,title);
+   }
+  }
+ }
+
  static string AutomationSeconds(double value)=>value.ToString("G",CultureInfo.CurrentCulture);
  static double ReadAutomationSeconds(TextBox field,double minimum,double maximum,string error){
   if((double.TryParse(field.Text,NumberStyles.Float,CultureInfo.CurrentCulture,out var value)||

@@ -67,6 +67,14 @@ public partial class MainWindow{
     Width=w;Height=h;await settle();engine.Take(2);engine.Take(3);await settle();
     var live=engine.State;var screen=$"studio-{w}";
     SaveWhole(screen+".png");
+    var commands=Within<Button>(modeRail!).Where(b=>b.Shown()).OrderBy(b=>VerticalToolbar?bounds(b).Top:bounds(b).Left).ToArray();
+    check(commands.Contains(modeTools["Show"])&&commands.Contains(modeTools["Edit"])&&commands.Contains(modeTools["Chart"]),screen+" core views absent from the rail");
+    for(int i=0;i<commands.Length;i++){
+     var b=commands[i];var name=AutomationProperties.GetName(b);
+     contained(b,modeRail!,screen+" rail "+name);
+     if(i>0)check(VerticalToolbar?bounds(b).Top>=bounds(commands[i-1]).Bottom-1:bounds(b).Left>=bounds(commands[i-1]).Right-1,screen+" rail commands overlap at "+name);
+     check(b.ActualWidth>=44&&b.ActualHeight>=39,screen+" rail hit area "+name);
+    }
     var tools=Within<Button>(toolbarShell!).Where(b=>b.Shown()).OrderBy(b=>bounds(b).Left).ToArray();
     for(int i=0;i<tools.Length;i++){
      var b=tools[i];string name=AutomationProperties.GetName(b);contained(b,toolbarShell!,screen+" "+name);
@@ -91,6 +99,7 @@ public partial class MainWindow{
     check(captureText.Text==T("Recording + streaming")+"  1:12:21"&&captureText.IsVisible&&captureText.ActualWidth+captureText.Margin.Left+captureText.Margin.Right+1>=captureText.DesiredSize.Width,$"{screen} missing capture status or elapsed time {captureText.Text} {captureText.ActualWidth}/{captureText.DesiredSize.Width}");
     contained(captureText,liveTool,screen+" elapsed time");
     if(w==1060)SaveWhole("studio-capture-status.png");
+    await VerifyCaptureWords(screen,check,contained,w==1060);
     SyncToolbar();UpdateLayout();
     var first=bounds(modeTools["Edit"]);MarkTool("Edit");await settle();
     check(bounds(modeTools["Edit"])==first&&AutomationProperties.GetItemStatus(modeTools["Edit"])==T("Selected"),screen+" selected toolbar moved");
@@ -112,6 +121,7 @@ public partial class MainWindow{
    SetSundayView(true);await settle();SaveWhole("studio-sunday.png");
    check(!title.Shown()&&playlists.Shown()&&serviceLine.Shown()&&progressText.Shown(),"Sunday title, progress or timeline");
    foreach(var button in bigTransport.Where(b=>b.Shown()))contained(button,transportBar!,"Sunday "+AutomationProperties.GetName(button));
+   await VerifySundayCapture(settle,check,contained);
    ManualBlack();await settle();SaveWhole("studio-blackout.png");
    check(programStatus.Text==T("Blackout")&&litCard==null&&nowText.Text.StartsWith(T("Blackout"),StringComparison.Ordinal),"blackout still shows a live cue");
    ManualBlack();SetSundayView(false);await settle();

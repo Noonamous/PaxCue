@@ -1,4 +1,4 @@
-PaxCue 0.2.2   /   Scope of rights
+PaxCue 0.2.2 review 5   /   Scope of rights
 
 Copyright (c) 2026 Shawn Klassen
 Copyright (c) 2026 Presenter Studio contributors (PaxCue's former working name)
@@ -11,10 +11,13 @@ are project identity materials excluded from the MIT code grant. Obtain
 permission for reuse. No trademark registration or clearance is asserted.
 
 Windows and .NET
-PaxCue uses the separately installed Microsoft .NET 10 Desktop Runtime,
-Windows PowerShell, Windows system fonts (including Segoe Fluent Icons
-and Segoe MDL2 Assets), WPF, WinRT, Media Foundation, WinMM and Windows
-device APIs. No font software or Microsoft runtime installer is included.
+Both the desk and worker require the separately installed Microsoft .NET
+10 Desktop Runtime for Windows x64, stable 10.0.16 or a later supported
+10.0 servicing patch. Use Microsoft's official distribution and keep Core
+and Desktop together. PaxCue also uses Windows PowerShell, Windows system
+fonts (including Segoe Fluent Icons and Segoe MDL2 Assets), WPF, WinRT,
+Media Foundation, WinMM and Windows device APIs. No font software or
+Microsoft runtime installer is included.
 The managed assembly runs under the installed dotnet host. No dotnet
 apphost or runtime is part of this distribution.
 https://dotnet.microsoft.com/download/dotnet/10.0
@@ -34,9 +37,23 @@ https://learn.microsoft.com/en-us/windows/win32/coreaudio/core-audio-apis-in-win
 https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
 https://github.com/dotnet/wpf/blob/main/LICENSE.TXT
 
+Optional FFmpeg tools
+This package contains no FFmpeg or FFprobe binaries, libraries, sources or
+installers. Streaming requires a compatible copy of FFmpeg that you obtain
+separately and select on this PC. PaxCue runs it as a separate program.
+Windows recording uses the managed worker and Windows Media Foundation.
+Some optional inputs and media checks can also use external tools installed
+on the computer. FFprobe is useful for development checks and is not
+required for streaming.
+
+FFmpeg is copyright (c) the FFmpeg developers. Each build and its included
+libraries have their own licensing terms. Check those terms before use or
+redistribution. The MIT license for PaxCue does not cover external tools.
+FFmpeg is a trademark of Fabrice Bellard. No endorsement is implied.
+https://ffmpeg.org/download.html
+https://ffmpeg.org/legal.html
+
 Optional integrations
-FFmpeg and FFprobe are optional external tools. No FFmpeg build is
-provided. Codec rights and notices depend on the actual installation.
 The NDI runtime is separate. NDI is a registered trademark of Vizrt NDI AB.
 Names of file formats and services such as ProPresenter, PowerPoint,
 Planning Center and SongSelect describe compatibility targets only.
@@ -44,6 +61,6 @@ Marks remain with their owners. No vendor endorsement is implied.
 Use only files, texts, translations and media you have permission to use.
 The program does not grant performance, streaming or publication rights.
 
-Video codecs are supplied separately by the platform or installed tools.
+Video codecs come from Windows or tools you install separately.
 No AVC, VC-1 or other patent license is granted by this project. Check
 rights separately for public, commercial, streaming or recording uses.

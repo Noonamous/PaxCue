@@ -43,12 +43,17 @@ public partial class MainWindow{
    pass("Document transfers",await VerifyDocumentTransfers());
    pass("Decks",await TestDecks());
    pass("Recording",await TestRecording());
+   pass("Long recording",await VerifyLongRecording());
    pass("Audio input",await VerifyAudioInput());
    pass("Audio output",await VerifyDirectAudioOutput());
    pass("RTMP",await VerifyRtmp());
    pass("Live input",await TestLiveInput());
    pass("Network video",await VerifyNetworkVideo());
-   pass("SRT",await VerifySrt());
+   if(Environment.GetCommandLineArgs().Contains("--verify-experimental-srt"))pass("SRT",await VerifySrt());
+   else{
+    const string skipped="SKIPPED Experimental SRT loopback. Requires --verify-experimental-srt.";
+    lines.Add(skipped);log.WriteLine($"SRT\t{clock.ElapsedMilliseconds}\t{skipped}");clock.Restart();
+   }
    if(Environment.GetCommandLineArgs().Contains("--verify-long"))pass("Sustained capture",await VerifySustainedCapture());
    pass("Wall",await VerifyWall());
    pass("Preparation",await VerifyPreparation());

@@ -1,0 +1,11 @@
+<Project>
+  <!-- Both Windows entry points are framework-dependent. Apply the same lower
+       bound to Core and Desktop even when dotnet loads a DLL directly. -->
+  <PropertyGroup>
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <RollForward>LatestPatch</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)WindowsRuntime.cs" Link="WindowsRuntime.cs" />
+  </ItemGroup>
+</Project>

@@ -39,15 +39,19 @@ internal static unsafe partial class Native
     static int Media(string role, string[] args)
     {
         if (role == "LiveCamera" && args is ["--synthetic"]) return Pattern();
+        if (role == "LiveCamera" && args is ["--synthetic", _, _]) return Wish(args[1..], out int wide, out int high) ? Pattern(wide, high) : 2;
         if (MFStartup(0x20070, 0) < 0) return 3;
         try
         {
+            if (role == "LiveCamera" && args is ["--film", var film, _, _]) return Wish(args[2..], out int across, out int down) ? Film(film, across, down) : 2;
             if (role == "LiveCamera") return Camera(args);
             if (args is ["--probe" or "--probe-audio", var file]) return Probe(file, args[0] == "--probe-audio");
+            string? token = null;
+            if (args.Length > 4 && Studio.Core.EncoderReady.TryToken(args[^1], out token)) args = args[..^1];
             if (args.Length is not (4 or 5) || !int.TryParse(args[1], out int w) || !int.TryParse(args[2], out int h) || !int.TryParse(args[3], out int fps)
                || w is < 16 or > 1920 || h is < 16 or > 1080 || ((w | h) & 1) != 0 || fps is < 1 or > 60 ||
                args.Length == 5 && (args[4] != "--audio" || 48000 % fps != 0)) return 2;
-            return Encode(args[0], w, h, fps, args.Length == 5);
+            return Encode(args[0], w, h, fps, args.Length == 5, token);
         }
         finally { MFShutdown(); }
     }
@@ -63,7 +67,7 @@ internal static unsafe partial class Native
                 Set(t, MF_MT_AUDIO_SAMPLES_PER_SECOND, 48000);
                 Set(t, MF_MT_AUDIO_NUM_CHANNELS, 2);
                 Set(t, MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-                Set(t, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, t == output ? 16000 : 192000);
+                Set(t, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, t == output ? Studio.Core.EncoderReady.SoundBytes : 192000);
                 if (t == output) Set(t, MF_MT_AAC_PAYLOAD_TYPE, 0);
                 else Set(t, MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
             }
@@ -74,7 +78,7 @@ internal static unsafe partial class Native
                 Pair(t, MF_MT_FRAME_RATE, fps, 1);
                 Pair(t, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
                 Set(t, MF_MT_YUV_MATRIX, 1);
-                if (t == output) Set(t, MF_MT_AVG_BITRATE, w >= 1920 ? 12000000 : w >= 1280 ? 7000000 : 3000000);
+                if (t == output) Set(t, MF_MT_AVG_BITRATE, Studio.Core.EncoderReady.VideoBits(w));
                 else
                 {
                     Set(t, MF_MT_DEFAULT_STRIDE, w);
@@ -102,7 +106,7 @@ internal static unsafe partial class Native
         sample.Call(38, (nint)duration);
         writer.Call(6, stream, sample.Ptr);
     }
-    static int Encode(string path, int w, int h, int fps, bool sound)
+    static int Encode(string path, int w, int h, int fps, bool sound, string? token)
     {
         using var attr = Attributes();
         Set(attr, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 0);
@@ -114,9 +118,15 @@ internal static unsafe partial class Native
         byte[] bgr = new byte[stride * h], nv12 = new byte[w * h * 3 / 2], pcm = new byte[sound ? 48000 / fps * 4 : 0];
         long frame = 0;
         int n;
+        // The file is open and the encoder has its formats. Only now may the desk's clock start.
+        if (token != null)
+        {
+            if (!File.Exists(path)) throw new IOException("The recording file is not there");
+            Studio.Core.EncoderReady.Say(Output, token, w, h, fps, sound);
+        }
         while ((n = Input.ReadAtLeast(bgr, bgr.Length, false)) != 0)
         {
-            if (n != bgr.Length || frame >= fps * 3600) throw new InvalidDataException("Incomplete frame or recording limit");
+            if (n != bgr.Length || frame >= Studio.Core.EncoderReady.Pictures(fps)) throw new InvalidDataException("Incomplete frame or recording limit");
             Input.ReadExactly(pcm);
             ConvertFrame(bgr, nv12, stride, w, h);
             long time = frame * 10000000 / fps, duration = (frame + 1) * 10000000 / fps - time;

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- These are alternative views of the same application. Common files, the
+       worker, data contracts and Studio.Core come from the main project tree.
+       Only names shadowed here use the preserved native Classic layout. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>PresenterStudio</RootNamespace>
+    <AssemblyName>PaxCue.Classic</AssemblyName>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <DefineConstants>$(DefineConstants);PAX_CLASSIC</DefineConstants>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <UseAppHost>false</UseAppHost>
+    <InformationalVersion>0.2.2-review.5</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Studio.Core\Studio.Core.csproj" />
+    <Page Include="MainWindow.xaml;WindowFrame.xaml"/>
+    <Page Include="..\OperatorMenus.xaml" Link="OperatorMenus.xaml" />
+    <ClassicLayout Include="*.cs" />
+    <Compile Include="..\*.cs" Exclude="..\ThemeEntry.cs;..\WorkspaceRail.cs;..\MonitorDesk.cs;..\SlideDesk*.cs;..\DesignWorkspace*.cs;..\PaxView*.cs" />
+    <Compile Remove="@(ClassicLayout->'..\%(Filename)%(Extension)')" />
+    <Compile Include="@(ClassicLayout)" />
+  </ItemGroup>
+</Project>

@@ -140,17 +140,17 @@ public sealed partial class VisualEditor{
  void Show_(Guid[] ids,bool on){CommitWords();CommitFields();author.Commit(author.Current with{Elements=author.Current.Elements.Select(e=>ids.Contains(e.Id)?e with{Hidden=!on}:e).ToArray()});Refresh();info.Text=on?"Object visible.":"Object hidden from all screens.";}
  // ---- What is drawn over the slide ---------------------------------------------------------
  sealed class Marks(VisualEditor ed):DrawnElement{
-  static readonly Brush Pink=Ui.C("#FF4D8D"),Wash=Ui.C("#222F6FEB");static readonly Typeface Face=new(Ui.Face,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
+  static readonly Brush Guide=Ui.Sky,Wash=Ui.C("#28ACD0FF");static readonly Typeface Face=new(Ui.Face,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
   protected override void OnRender(DrawingContext d){
    double px=1/ed.Scale;var scene=ed.ghost??ed.author.Current;Pen pen(Brush b,double w)=>new(b,w*px);
    if(ed.gridOn){var g=pen(Ui.C("#33FFFFFF"),.5);for(int x=64;x<1920;x+=64)d.DrawLine(g,new(x,0),new(x,1080));for(int y=64;y<1080;y+=64)d.DrawLine(g,new(0,y),new(1920,y));}
-   if(ed.safeOn){var s=pen(Ui.C("#B0FFD479"),1);s.DashStyle=DashStyles.Dash;d.DrawRectangle(null,s,new Rect(96,54,1728,972));d.DrawRectangle(null,s,new Rect(192,108,1536,864));d.DrawLine(s,new(960,0),new(960,1080));d.DrawLine(s,new(0,540),new(1920,540));}
+   if(ed.safeOn){var s=pen(Ui.C("#C0E9ECEF"),1);s.DashStyle=DashStyles.Dash;d.DrawRectangle(null,s,new Rect(96,54,1728,972));d.DrawRectangle(null,s,new Rect(192,108,1536,864));d.DrawLine(s,new(960,0),new(960,1080));d.DrawLine(s,new(0,540),new(1920,540));}
    void outline(Element e,Pen p){d.PushTransform(new RotateTransform(e.Rotation,e.X+e.W/2,e.Y+e.H/2));d.DrawRectangle(null,p,new Rect(e.X,e.Y,e.W,e.H));d.Pop();}
    if(ed.hold==Hold.None&&ed.hover is Guid over&&!ed.picks.Contains(over)&&scene.Elements.FirstOrDefault(e=>e.Id==over) is Element h)outline(h,pen(Ui.Sky,1));
    foreach(var e in scene.Elements)if(e.Type==ShapeType.Text&&e.Binding=="None"&&e.Value.Trim()==""&&!e.Hidden&&ed.NotTyped(e)){var dash=pen(Ui.C("#80A4ABB7"),1);dash.DashStyle=DashStyles.Dash;outline(e,dash);if(e.W>190*px&&e.H>24*px)Label(d,Ui.T("Double-click to type"),new(e.X+e.W/2,e.Y+e.H/2),Ui.C("#90343A44"),px);}
-   var chosen=ed.Chosen(scene);foreach(var e in chosen)outline(e,pen(e.Locked?Ui.C("#E9BE5B"):Ui.Sky,chosen.Length>1?1:1.6));
+   var chosen=ed.Chosen(scene);foreach(var e in chosen)outline(e,pen(e.Locked?Ui.Soft:Ui.Sky,chosen.Length>1?1:1.6));
    if(chosen.Length>1){var b=CanvasEdits.Around(chosen);d.DrawRectangle(null,pen(Ui.Sky,1.6),new Rect(b.Left,b.Top,b.Width,b.Height));}
-   foreach(var g in ed.guides){d.DrawLine(pen(Pink,1.2),new(g.X1,g.Y1),new(g.X2,g.Y2));if(g.Gap>0)Label(d,$"{g.Gap:0}",new((g.X1+g.X2)/2,(g.Y1+g.Y2)/2),Pink,px);}
+   foreach(var g in ed.guides){d.DrawLine(pen(Guide,1.2),new(g.X1,g.Y1),new(g.X2,g.Y2));if(g.Gap>0)Label(d,$"{g.Gap:0}",new((g.X1+g.X2)/2,(g.Y1+g.Y2)/2),Ui.Blue,px);}
    if(ed.hold==Hold.None||!ed.moved){var spots=ed.Handles(scene).ToArray();foreach(var (x,y,at) in spots){
     if(x==9){var top=spots.FirstOrDefault(s=>s.X==0&&s.Y==-1);if(top!=default)d.DrawLine(pen(Ui.Sky,1.2),top.At,at);d.DrawEllipse(Brushes.White,pen(Ui.Blue,1.6),at,5.5*px,5.5*px);}
     else if(x!=0&&y!=0)d.DrawEllipse(Brushes.White,pen(Ui.Blue,1.6),at,5*px,5*px);else{double turn=chosen.Length==1?chosen[0].Rotation:0;d.PushTransform(new RotateTransform(turn,at.X,at.Y));double w=y==0?6:16,t=y==0?16:6;d.DrawRoundedRectangle(Brushes.White,pen(Ui.Blue,1.4),new Rect(at.X-w/2*px,at.Y-t/2*px,w*px,t*px),3*px,3*px);d.Pop();}

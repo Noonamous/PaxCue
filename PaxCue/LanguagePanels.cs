@@ -2,6 +2,9 @@ namespace PresenterStudio;
 // Panel wording in other languages, in the same columns as the menus: English|es|fr|de|pt.
 public partial class MainWindow{
  const string PanelPhrases="""
+Reading the song list…|Leyendo la lista de canciones…|Lecture de la liste des chants…|Liederliste wird gelesen…|Lendo a lista de músicas…
+The disk has not answered. The song list is not available yet.|El disco no ha respondido. La lista de canciones aún no está disponible.|Le disque n’a pas répondu. La liste des chants n’est pas encore disponible.|Der Datenträger hat nicht geantwortet. Die Liederliste ist noch nicht verfügbar.|O disco não respondeu. A lista de músicas ainda não está disponível.
+The song list could not be read. PaxCue left the file as it is. Repair it or move it away, then try again.|No se pudo leer la lista de canciones. PaxCue dejó el archivo como está. Repáralo o muévelo a otro lugar y vuelve a intentarlo.|La liste des chants n’a pas pu être lue. PaxCue a laissé le fichier tel quel. Réparez-le ou déplacez-le, puis réessayez.|Die Liederliste konnte nicht gelesen werden. PaxCue hat die Datei unverändert gelassen. Reparieren oder verschieben und dann erneut versuchen.|Não foi possível ler a lista de músicas. O PaxCue deixou o arquivo como está. Conserte-o ou mova-o e tente de novo.
 Add|Añadir|Ajouter|Hinzufügen|Adicionar
 Add / replace|Añadir / reemplazar|Ajouter / remplacer|Hinzufügen / ersetzen|Adicionar / substituir
 Add Sunday sections|Añadir secciones del domingo|Ajouter les sections du dimanche|Sonntagsabschnitte hinzufügen|Adicionar seções de domingo

@@ -46,7 +46,7 @@ public partial class MainWindow{
    state.Text=T("Set timing on a slide before arming auto-advance.");state.Foreground=Warn;return;
   }
   if(MessageBox.Show(this,T("Arm auto-advance for this session? Taking a timed slide can repeat its actions. The timeline, calendar and timecode chase will stop."),T("Arm auto-advance"),MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-  StopAutomation();autoFollow.Arm(engine);UpdateAutoFollowLabel();
+  StopTimelines();autoFollow.Arm(engine);UpdateAutoFollowLabel();
  }
  (string Status,int Tenths,bool Armed)? shownFollow;
  void UpdateAutoFollowLabel(){

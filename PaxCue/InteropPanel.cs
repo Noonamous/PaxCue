@@ -33,7 +33,7 @@ public partial class MainWindow{
   if(ReferenceEquals(engine.Sequence,remoteSequence)&&remoteCursor==engine.Cursor&&ReferenceEquals(live,remoteLive)&&ReferenceEquals(notices,remoteNotices))return remoteTiles;
   remoteSequence=engine.Sequence;remoteCursor=engine.Cursor;remoteLive=live;remoteNotices=notices;
   return remoteTiles=remoteSequence.Take(250).Select((o,i)=>new RemoteCue(i+1,o.Title,o.Section,o.Cue.Name,remoteCursor==i,
-   Destinations.Same(o,live)||Destinations.Same(o,notices),o.Cue.Disabled,RemoteCue.KeyFor(o))).ToArray();
+   Destinations.Same(o,live)||Destinations.Same(o,notices),o.Cue.Disabled,RemoteCue.KeyFor(o),OperatorWeb.Marker(o))).ToArray();
  }
  async Task<ControlReply> HandleRemote(ControlCommand cmd,System.Threading.CancellationToken cancel){
   return await Dispatcher.InvokeAsync(()=>{
@@ -72,7 +72,9 @@ public partial class MainWindow{
    var timerText=string.Join("\n",(snapshot.NamedTimerStates??[]).Select(t=>t.Name+" "+t.Format(DateTimeOffset.UtcNow)));
    if(snapshot.TimerDeadline is DateTimeOffset deadline)timerText=string.Join("\n",new[]{timerText,snapshot.TimerName+" "+TimeSpan.FromSeconds(Math.Max(0,Math.Ceiling((deadline-DateTimeOffset.UtcNow).TotalSeconds))).ToString(@"hh\:mm\:ss")}.Where(x=>x.Length>0));
    var remoteCues=RemoteTiles(snapshot);
-   return new ControlReply(ok,ok?"OK":takeError??(cmd.Command is "next" or "previous"?"No valid cue":"Not available right now"),snapshot.Revision,snapshot.Current?.Cue.Name,snapshot.Next?.Cue.Name,snapshot.AudienceBlack,lyrics(snapshot.Layers.GetValueOrDefault(Plane.Slide)),lyrics(snapshot.Next?.Cue.Visual),timerText,remoteCues,StageMessage:snapshot.StageMessage,Macros:doc.Macros.Take(60).Select(m=>m.Name).ToArray(),Looks:doc.Looks.Take(30).Select(l=>l.Name).ToArray(),Props:RemoteOverlays().Take(60).Select(o=>o.Name).ToArray(),PropsUp:(snapshot.ActiveOverlays??[]).Select(o=>o.Name).ToArray(),Look:snapshot.Look);
+   return new ControlReply(ok,ok?"OK":takeError??(cmd.Command is "next" or "previous"?"No valid cue":"Not available right now"),snapshot.Revision,snapshot.Current?.Cue.Name,snapshot.Next?.Cue.Name,snapshot.AudienceBlack,lyrics(snapshot.Layers.GetValueOrDefault(Plane.Slide)),lyrics(snapshot.Next?.Cue.Visual),timerText,remoteCues,StageMessage:snapshot.StageMessage,Macros:doc.Macros.Take(60).Select(m=>m.Name).ToArray(),Looks:doc.Looks.Take(30).Select(l=>l.Name).ToArray(),Props:RemoteOverlays().Take(60).Select(o=>o.Name).ToArray(),PropsUp:(snapshot.ActiveOverlays??[]).Select(o=>o.Name).ToArray(),Look:snapshot.Look){
+    CurrentSectionColor=OperatorWeb.Marker(snapshot.Current),NextSectionColor=OperatorWeb.Marker(snapshot.Next)
+   };
   },DispatcherPriority.Normal,cancel).Task;
  }
  void ControlPanel(){
@@ -87,7 +89,7 @@ public partial class MainWindow{
   var details=new StackPanel();panel.Children.Add(details);
   var feedback=TransferInfo("");feedback.Visibility=Visibility.Collapsed;
 #if !MAC
-  System.Windows.Automation.AutomationProperties.SetLiveSetting(feedback,System.Windows.Automation.AutomationLiveSetting.Polite);
+  LiveRegions.Region(feedback);
 #endif
   var reveal=new CheckBox{Content=T("Show session tokens"),Foreground=TextMain,IsChecked=false,Margin=new Thickness(0,0,12,4)};
   var remote=Btn("Open browser remote",()=>{
@@ -315,7 +317,7 @@ public partial class MainWindow{
       foreach(var item in package.Songs)read.SourceFolders[item.Presentation.Id]=migration.Library(file);
      }
      imports.AddRange(package.Songs);plans.AddRange(package.Plans);notes.AddRange(package.Warnings);}
-    else if(ext==".pdf")imports.Add(new(ChartPdf.Read(file),[]));
+    else if(ext==".pdf")imports.Add(ChartPdf.Import(file));
     else if(ext==".stagechart"){
      using var stream=File.OpenRead(file);
      if((studioBytes+=stream.Length)>32_000_000)throw new InvalidDataException("Import up to 32 MB of Stage Chart Studio files at once.");
@@ -325,7 +327,7 @@ public partial class MainWindow{
      imports.AddRange(package.Songs);plans.AddRange(package.Plans);notes.AddRange(package.Warnings);
      read.StudioSongs.UnionWith(package.Songs.Select(s=>s.Presentation.Id));
     }
-    else if(ext==".json"){if(new FileInfo(file).Length>32_000_000)throw new IOException("That set is larger than 32 MB.");var (name,set)=SongCharts.Restore(File.ReadAllText(file));imports.AddRange(set.Select(p=>new ImportResult(p,[])));plans.Add(new(name,set.Select(p=>new NativePlanItem(p.Title,Presentation:p.Id,Arrangement:p.Arrangements.FirstOrDefault()?.Id)).ToArray()));}
+    else if(ext==".json"){if(new FileInfo(file).Length>32_000_000)throw new IOException("That set is larger than 32 MB.");var (name,set)=SongCharts.Restore(File.ReadAllText(file),held:_=>{if(!notes.Contains(ChartAudience.Guidance))notes.Add(ChartAudience.Guidance);});imports.AddRange(set.Select(p=>new ImportResult(p,[])));plans.Add(new(name,set.Select(p=>new NativePlanItem(p.Title,Presentation:p.Id,Arrangement:p.Arrangements.FirstOrDefault()?.Id)).ToArray()));}
     else if(ext==".pptx"){
      var deck=read.Assets.Read(folder=>PptxImport.Read(file,folder));imports.Add(deck);read.PowerPointSongs.Add(deck.Presentation.Id);
     }

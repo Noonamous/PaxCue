@@ -12,7 +12,7 @@ using Studio.Core;
 namespace PresenterStudio;
 public sealed partial class VisualEditor:Window{
  SceneAuthor author;readonly bool stageMode;Scene? result;Guid? selected;Scene? ghost;bool refreshing,inspecting;
- static readonly Brush Ground=Ui.Ground,Side=Ui.Panel,Line=Ui.Line,Muted=Ui.Soft,Orange=Ui.Blue;
+ static readonly Brush Ground=Ui.Ground,Side=Ui.Side,Line=Ui.Line,Muted=Ui.Soft;
  readonly Canvas overlays=new(){Background=Brushes.Transparent};readonly Surface preview=new();readonly Grid canvasHost=new(){Focusable=true,FocusVisualStyle=null};
  readonly ListBox objects=new(){Background=Side,BorderThickness=new Thickness(0),MinHeight=56};readonly DockPanel left=new(){Background=Side};readonly ContentControl navigator=new(){Focusable=false};readonly StackPanel props=new(){Margin=new Thickness(14,4,14,16)},none=new(){Margin=new Thickness(14,18,14,14)};
  readonly TextBox value=new(){AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=86,MaxHeight=190,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalContentAlignment=VerticalAlignment.Top},left0=new(),top0=new(),width0=new(),height0=new(),background=new(),color=new(),font=new(),size=new(),rotation=new(),opacity=new(),gradient=new(),animSeconds=new(),strokeColor=new(),strokeWidth=new(),shadowColor=new(),shadowOffset=new(),shadowSoftness=new(),spacing=new(),corner=new();
@@ -21,12 +21,12 @@ public sealed partial class VisualEditor:Window{
  readonly ComboBox exit=new(){ItemsSource=Motions.Exits},loop=new(){ItemsSource=Motions.Loops},reading=new(){ItemsSource=new[]{"Auto","Left to right","Right to left"}},textFill=new(){ItemsSource=new[]{"Color","Image","Cut out","Blur behind","Invert behind"}};readonly TextBox exitSeconds=new(),loopSeconds=new(),fillPath=new(),source=new(),tracking=new(),softEdge=new(),effectAmount=new();
  readonly ComboBox letterCase=new(){ItemsSource=TextShape.Cases},listMark=new(){ItemsSource=TextShape.Lists},treatment=new(){ItemsSource=new[]{"None"}.Concat(MediaEffects.Names).ToArray()},arrives=new(){ItemsSource=new[]{"With the slide"}.Concat(Enumerable.Range(1,20).Select(i=>"On click "+i)).ToArray()},showWhen=new(){ItemsSource=new[]{"Always"}.Concat(Workspace.ShowWhen).ToArray()},shownSlide=new(){ItemsSource=new[]{"Current","Next","Program"}};readonly CheckBox byLine=new(){Content="One line for each click"};readonly StackPanel pictureOnly=new(),slideViewOnly=new(),sourceRow=new(),timerRow=new();
  static readonly string[] Public=["None","Clock","Timer","Named timer","Text file","RSS feed"];
- readonly TextBlock info=new(){TextTrimming=TextTrimming.CharacterEllipsis,Foreground=Muted,Margin=new Thickness(12,5,12,5),VerticalAlignment=VerticalAlignment.Center};readonly StackPanel stageOnly=new();TextBlock? valueLabel;readonly TextBlock kindLabel=new(){FontSize=14,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,2)};Expander wordSection=null!,lookSection=null!,pictureSection=null!,linkSection=null!,letterSection=null!;Button imageOnly=null!;Button? chordButton,playMotion;Expander placementSection=null!;
+ readonly TextBlock info=new(){TextTrimming=TextTrimming.CharacterEllipsis,Foreground=Muted,Margin=new Thickness(12,5,12,5),VerticalAlignment=VerticalAlignment.Center};readonly StackPanel stageOnly=new();TextBlock? valueLabel;readonly TextBlock kindLabel=new(){FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,2)};Expander wordSection=null!,lookSection=null!,pictureSection=null!,linkSection=null!,letterSection=null!;Button imageOnly=null!;Button? chordButton,playMotion;Expander placementSection=null!;
  readonly StackPanel dimensions=new(),effectStrength=new(),letterPicture=new(),buildFields=new();
  sealed record Obj(Guid Id,string Label);
  public Scene? Result=>result;
  Window? hostedOwner;Action<Scene?>? hostedComplete;
- internal event Action? Edited;internal SceneAuthor Author=>author;
+ internal event Action? DraftChanged;internal SceneAuthor Author=>author;
  public FrameworkElement DetachForHost(Window owner,Action<Scene?> complete){var view=(FrameworkElement)Content;Content=null;hostedOwner=owner;hostedComplete=complete;return view;}
  RowDefinition listRow=null!;internal void SetNavigator(FrameworkElement view){navigator.Content=view;listRow.Height=new GridLength(3,GridUnitType.Star);}
  /// <summary>Shows another slide. Each slide keeps its own undo history while the editor is open.</summary>
@@ -40,18 +40,18 @@ public sealed partial class VisualEditor:Window{
   CommitWords();Apply(true);result=author.Current;Finish();
  }
  public VisualEditor(Window owner,Scene scene,bool stage=false){
-  author=new(scene);stageMode=stage;preview=new Surface(stage){Checker=true,Alive=true};marks=new Marks(this){Width=1920,Height=1080,IsHitTestVisible=false};Owner=owner;Title=stage?"Stage layout designer":"Slide designer";Width=1380;Height=860;MinWidth=1000;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterOwner;Background=Ground;Foreground=Ui.Text;Resources=owner.Resources;FontFamily=owner.FontFamily;FontSize=12;WindowFrame.Dress(this);
+  author=new(scene);stageMode=stage;preview=new Surface(stage){Checker=true,Alive=true};marks=new Marks(this){Width=1920,Height=1080,IsHitTestVisible=false};Owner=owner;Title=stage?"Stage layout designer":"Slide designer";Width=Math.Min(1380,SystemParameters.WorkArea.Width);Height=Math.Min(860,SystemParameters.WorkArea.Height);MinWidth=1000;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterOwner;Background=Ground;Foreground=Ui.Text;Resources=owner.Resources;FontFamily=owner.FontFamily;FontSize=13;WindowFrame.Dress(this);
   var dock=new DockPanel{Background=Ground};Content=dock;
   var toolbar=new DockPanel{Margin=new Thickness(8,6,8,6)};var bar=new Border{Background=Ui.Panel,BorderBrush=Line,BorderThickness=new Thickness(0,0,0,1),Child=toolbar};DockPanel.SetDock(bar,Dock.Top);dock.Children.Add(bar);
   toolStrip=bar;var finish=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(finish,Dock.Right);toolbar.Children.Add(finish);var tools=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};toolbar.Children.Add(tools);finishBar=finish;historyBar=tools;
   saveNow=()=>Guarded(Save);var cancel=B("Cancel",()=>{CloseWords();result=null;Finish();});cancel.Margin=new Thickness(0,0,6,0);finish.Children.Add(cancel);var done=B("Save & return to Show",Save);done.Margin=new Thickness(0);finish.Children.Add(Emphasize(done));
   tools.Children.Add(Tool("\uE7A7","Undo (Ctrl+Z)",UndoStep));tools.Children.Add(Tool("\uE7A6","Redo (Ctrl+Y)",RedoStep));
-  var format=new Border{Background=Ui.Lift,BorderBrush=Line,BorderThickness=new Thickness(0,0,0,1),Child=ToolRow()};DockPanel.SetDock(format,Dock.Top);dock.Children.Add(format);
+  var format=new Border{Background=Ui.Side,BorderBrush=Line,BorderThickness=new Thickness(0,0,0,1),Child=ToolRow()};DockPanel.SetDock(format,Dock.Top);dock.Children.Add(format);
   var footer=new Border{Background=Side,BorderBrush=Line,BorderThickness=new Thickness(0,1,0,0),Child=FooterRow()};DockPanel.SetDock(footer,Dock.Bottom);dock.Children.Add(footer);
   var split=new Grid();split.ColumnDefinitions.Add(new(){Width=new GridLength(218)});split.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});split.ColumnDefinitions.Add(new(){Width=new GridLength(300)});dock.Children.Add(split);split.Children.Add(new Border{BorderBrush=Line,BorderThickness=new Thickness(0,0,1,0),Child=left});
   // The slide list and the object list share the left side. Drag the line between them.
-  var shelf=new Grid();shelf.RowDefinitions.Add(new(){Height=new GridLength(3,GridUnitType.Star)});shelf.RowDefinitions.Add(new(){Height=GridLength.Auto});shelf.RowDefinitions.Add(new(){Height=new GridLength(2,GridUnitType.Star),MinHeight=110});left.Children.Add(shelf);shelf.Children.Add(navigator);listRow=shelf.RowDefinitions[0];listRow.Height=new GridLength(0);var divide=new GridSplitter{Height=5,HorizontalAlignment=HorizontalAlignment.Stretch,Background=Ground,Focusable=false};Grid.SetRow(divide,1);shelf.Children.Add(divide);
-  var layers=new DockPanel{Margin=new Thickness(6,4,6,6)};Grid.SetRow(layers,2);shelf.Children.Add(layers);var layerHead=Ui.Words("Objects",12,Ui.Text,true);layerHead.Margin=new Thickness(6,4,0,6);layerHead.ToolTip=Ui.T("The top one is in front. Drag to change the order, double-click to rename.");DockPanel.SetDock(layerHead,Dock.Top);layers.Children.Add(layerHead);layers.Children.Add(objects);AutomationProperties.SetName(objects,"Objects on the slide");LayerEvents();
+  var shelf=new Grid();shelf.RowDefinitions.Add(new(){Height=new GridLength(3,GridUnitType.Star)});shelf.RowDefinitions.Add(new(){Height=GridLength.Auto});shelf.RowDefinitions.Add(new(){Height=new GridLength(2,GridUnitType.Star),MinHeight=110});left.Children.Add(shelf);shelf.Children.Add(navigator);listRow=shelf.RowDefinitions[0];listRow.Height=new GridLength(0);var divide=new GridSplitter{Height=5,HorizontalAlignment=HorizontalAlignment.Stretch,Background=Ui.Line,Focusable=true};AutomationProperties.SetName(divide,Ui.T("Slides and objects"));Grid.SetRow(divide,1);shelf.Children.Add(divide);
+  var layers=new DockPanel{Margin=new Thickness(6,4,6,6)};Grid.SetRow(layers,2);shelf.Children.Add(layers);var layerHead=Ui.Words("Objects",16,Ui.Text,true);layerHead.Margin=new Thickness(7,6,0,8);layerHead.ToolTip=Ui.T("The top one is in front. Drag to change the order, double-click to rename.");DockPanel.SetDock(layerHead,Dock.Top);layers.Children.Add(layerHead);layers.Children.Add(objects);AutomationProperties.SetName(objects,"Objects on the slide");LayerEvents();
   var middle=new DockPanel();Grid.SetColumn(middle,1);split.Children.Add(middle);DockPanel.SetDock(notes,Dock.Bottom);middle.Children.Add(notes);middle.Children.Add(canvasHost);
   canvasHost.Background=Ui.Desk;fit=new Viewbox{Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12)};var surfaceGrid=new Grid{Width=1920,Height=1080,Background=Brushes.Black};fit.Child=surfaceGrid;surfaceGrid.Children.Add(preview);surfaceGrid.Children.Add(overlays);BuildCanvas(surfaceGrid);
   overlays.MouseLeftButtonDown+=StartDrag;overlays.MouseMove+=MoveDrag;overlays.MouseLeftButtonUp+=FinishDrag;overlays.LostMouseCapture+=(_,_)=>{if(!finishing)CancelDrag();};overlays.MouseLeave+=(_,_)=>{if(hover!=null){hover=null;marks.InvalidateVisual();}};
@@ -62,8 +62,14 @@ public sealed partial class VisualEditor:Window{
   var addHere=new WrapPanel{Margin=new Thickness(0,12,0,0)};
   addHere.Children.Add(B("Add words",()=>Add(ShapeType.Text)));
   addHere.Children.Add(B("Add a picture",()=>AddFile(ShapeType.Image)));none.Children.Add(addHere);
-  var pages=new TabControl{Background=Side,FontSize=12};presentationTab=new TabItem{Header="Presentation",Content=Page(presentationPage),Visibility=Visibility.Collapsed};pages.Items.Add(presentationTab);pages.Items.Add(new TabItem{Header=stage?"Layout":"Slide",Content=Page(slide)});pages.Items.Add(new TabItem{Header="Object",Content=Page(objectPage),IsSelected=true});pages.Items.Add(new TabItem{Header="Build",Content=Page(build)});
-  var scroll=new Border{Background=Side,BorderBrush=Line,BorderThickness=new Thickness(1,0,0,0),Child=pages};Grid.SetColumn(scroll,2);split.Children.Add(scroll);
+  var pages=new TabControl{Background=Ui.Panel,FontSize=13};
+  presentationTab=InspectorTab("Presentation",presentationPage);
+  presentationTab.Visibility=Visibility.Collapsed;
+  pages.Items.Add(presentationTab);
+  pages.Items.Add(InspectorTab(stage?"Layout":"Slide",slide));
+  pages.Items.Add(InspectorTab("Object",objectPage,true));
+  pages.Items.Add(InspectorTab("Build",build));
+  PlaceInspector(split,pages);
   void field(Panel to,string label,FrameworkElement f){to.Children.Add(Label(label));AutomationProperties.SetName(f,label);to.Children.Add(f);}
   Grid pair(params (string Label,FrameworkElement Field)[] items){var g=new Grid{Margin=new Thickness(0,0,-8,0)};foreach(var (label,f) in items){var cell=new StackPanel{Margin=new Thickness(0,0,8,0)};field(cell,label,f);Grid.SetColumn(cell,g.ColumnDefinitions.Count);g.ColumnDefinitions.Add(new());g.Children.Add(cell);}return g;}
   Grid numbers(params (string Label,TextBox Field,double Step,double Low,double High)[] items){var g=pair(items.Select(i=>(i.Label,(FrameworkElement)i.Field)).ToArray());for(int i=0;i<items.Length;i++)Scrub((TextBlock)((StackPanel)g.Children[i]).Children[0],items[i].Field,items[i].Step,items[i].Low,items[i].High);return g;}
@@ -125,10 +131,10 @@ public sealed partial class VisualEditor:Window{
   dock.PreviewKeyDown+=Keys;dock.PreviewKeyUp+=(_,e)=>{if(e.Key==Key.Space&&spaceDown){spaceDown=false;overlays.Cursor=null;}};selected=scene.Elements.LastOrDefault(e=>!e.Hidden)?.Id;if(selected is Guid first)picks.AddRange(Family(first));Refresh();AutomationProperties.SetHelpText(overlays,"Double-click words to type on the slide. Right-click for more.");
  }
  static DataTemplate PlainName(){var t=new FrameworkElementFactory(typeof(TextBlock));t.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Name"));return new(){VisualTree=t};}
- static TextBlock Label(string text)=>new(){Text=Ui.T(text),Foreground=Muted,FontSize=11,Margin=new Thickness(0,10,0,4)};
- Button B(string label,Action action){var b=new Button{Content=Ui.T(label),Padding=new Thickness(10,4,10,4),MinHeight=28,Margin=new Thickness(0,0,6,2)};b.Click+=(_,_)=>{try{action();}catch(Exception e){info.Text=e.Message;}};return b;}
+ static TextBlock Label(string text)=>new(){Text=Ui.T(text),Foreground=Muted,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,11,0,5)};
+ Button B(string label,Action action){var b=new Button{Content=Ui.T(label),Padding=new Thickness(12,4,12,4),MinHeight=30,Margin=new Thickness(0,0,6,2)};b.Click+=(_,_)=>{try{action();}catch(Exception e){info.Text=e.Message;}};return b;}
  static Button Emphasize(Button button){
-  button.Background=button.BorderBrush=Ui.Blue;button.Foreground=Brushes.White;button.FontWeight=FontWeights.SemiBold;return button;
+  return MainWindow.Primary(button);
  }
  void UndoStep(){if(words!=null){if(words.CanUndo){words.Undo();return;}CloseWords();}if(!TryCommitFields())return;CancelDrag();author.Undo();Refresh();}
  void RedoStep(){if(words is {CanRedo:true}){words.Redo();return;}CommitWords();if(!TryCommitFields())return;author.Redo();Refresh();}
@@ -162,8 +168,9 @@ public sealed partial class VisualEditor:Window{
  void ClearLetters()=>Arrange(ids=>author.Commit(author.Current with{Elements=author.Current.Elements.Select(e=>ids.Contains(e.Id)&&!e.Locked&&e.TextStyles!=null?e with{TextStyles=null}:e).ToArray()}));
  string GroupLabel(Element e)=> (e.Locked?"[Locked] ":"")+(e.ObjectGroup is Guid g?"[G"+g.ToString("N")[..4]+"] ":"");
  void Refresh(){
+  ResetDraft();
   picks.RemoveAll(id=>author.Current.Elements.All(e=>e.Id!=id));if(selected is Guid now&&author.Current.Elements.All(x=>x.Id!=now))selected=null;if(selected is Guid only&&!picks.Contains(only)){picks.Clear();picks.AddRange(Family(only));}else if(selected==null&&picks.Count>0)selected=picks[^1];
-  refreshing=true;FillLayers();refreshing=true;background.Text=author.Current.Background;refreshing=false;Inspect();Paint();Edited?.Invoke();
+  refreshing=true;FillLayers();refreshing=true;background.Text=author.Current.Background;refreshing=false;Inspect();Paint();DraftChanged?.Invoke();
  }
  static string N(double x)=>x.ToString("0.##",CultureInfo.InvariantCulture);
  void Inspect(){
@@ -227,17 +234,17 @@ public sealed partial class VisualEditor:Window{
     info.Text=Ui.T("Choose file");
    }
    return true;
-  }catch(Exception e){ghost=null;Paint();info.Text=e.Message;return false;}
+  }catch(Exception e){ghost=null;Paint();QueueDraft(()=>author.Current);info.Text=e.Message;return false;}
  }
  // Shows typing on the slide at once; the undo step is made when the field is finished.
- void Live(){if(inspecting||refreshing||hold!=Hold.None||selected is not Guid id)return;try{var e=author.Get(id);if(e.Locked)return;var next=ReadFields(e);var scene=Changed(e,next);Workspace.ValidateScene(scene);ghost=scene;Paint();ghost=null;}catch(Exception e) when(e is FormatException or InvalidDataException or NotSupportedException or ArgumentException or OverflowException){ghost=null;}}
+ void Live(){if(inspecting||refreshing||hold!=Hold.None||selected is not Guid id)return;try{var e=author.Get(id);if(e.Locked)return;var next=ReadFields(e);var scene=Changed(e,next);Workspace.ValidateScene(scene);ghost=scene;Paint();ghost=null;QueueDraft(()=>scene);}catch(Exception e) when(e is FormatException or InvalidDataException or NotSupportedException or ArgumentException or OverflowException){ghost=null;}}
  void StickerPicker(){
   var owner=(hostedOwner??Owner) as MainWindow;if(owner==null)return;
   var child=new Window{Owner=hostedOwner??this,Title=Ui.T("Graphics"),Width=580,Height=510,MinWidth=410,MinHeight=380,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Resources=Resources};WindowFrame.Dress(child);
   var panel=new StackPanel{Margin=new Thickness(16,8,16,16)};child.Content=new ScrollViewer{Content=panel,Background=Side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
   var choice=new ComboBox{DisplayMemberPath="Name"};AutomationProperties.SetName(choice,"Graphics");panel.Children.Add(choice);
   var sample=new Surface{Height=222,Margin=new Thickness(0,10,0,10)};panel.Children.Add(sample);
-  var hint=Label("");hint.TextWrapping=TextWrapping.Wrap;AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);
+  var hint=Label("");hint.TextWrapping=TextWrapping.Wrap;LiveRegions.Region(hint);
   void redraw(){choice.ItemsSource=StickerCatalog.Originals.Concat(owner.SavedStickers).ToArray();choice.SelectedIndex=0;}
   void attempt(Action action){try{action();}catch(Exception err){hint.Text=err.Message;}}
   var actions=new DockPanel();panel.Children.Add(actions);

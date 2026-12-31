@@ -78,6 +78,9 @@ summary{cursor:pointer;padding:12px 0}
 .extrasGroup{grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr));padding:0 0 14px}
 #cueList{margin-top:16px}
 #cueList h2{margin:0 0 12px}
+#cueList h2:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+/* Include the external outline and fractional layout rounding in the reveal. */
+.cue,#more{scroll-margin-block:8px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px}
 .cue{background:var(--panel);display:grid;gap:4px;align-content:start;text-align:left;border:2px solid transparent;min-height:96px}
 .cue .meta{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
@@ -91,6 +94,9 @@ summary{cursor:pointer;padding:12px 0}
 .selected .meta{color:var(--accent)}
 #more{display:block;margin:10px auto}
 @media(min-width:840px){
+ /* At the lower edge, a wheel overscroll can resume when Show more extends the page.
+    Keep the explicit focus reveal as the only movement after that click. */
+ :root:has(#workspace.operating){overscroll-behavior-y:none}
  #workspace.operating{display:grid;grid-template-columns:minmax(0,1.26fr) minmax(350px,1fr);align-items:start;gap:28px}
  #transport{margin-top:0}
  #stage{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) var(--field)}
@@ -129,7 +135,7 @@ summary{cursor:pointer;padding:12px 0}
   </div>
   <div class="bar" id="timerTools" hidden><h2>Service countdown</h2><div class="actionPair"><button id="tminus" aria-label="Subtract one minute">−1 min</button><button id="tplus" aria-label="Add one minute">+1 min</button></div></div>
   <div id="extras"></div>
-  <div id="cueList" hidden><h2>Cues</h2><div id="grid"></div><button id="more" hidden>Show more cues</button></div>
+  <div id="cueList" hidden><h2 tabindex="-1">Cues</h2><div id="grid"></div><button id="more" hidden>Show more cues</button></div>
  </section>
 </main>
 <script nonce="__NONCE__">
@@ -144,7 +150,13 @@ function clearPicture(){
  if(pictureUrl)URL.revokeObjectURL(pictureUrl);
  pictureUrl=null;$('picture').removeAttribute('src');$('picture').hidden=$('pictureNote').hidden=true;
 }
+function mark(node,color){
+ if(typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)){
+  if(node.dataset.mark!==color){node.dataset.mark=color;node.style.setProperty('--group',color);}
+ }else if(node.hasAttribute('data-mark')){node.removeAttribute('data-mark');node.style.removeProperty('--group');}
+}
 function connection(label,connected){
+ $('badge').dataset.connected=String(connected);
  text($('badge'),label);$('disconnect').hidden=!connected;$('connection').hidden=connected;
 }
 function clearControls(){
@@ -208,6 +220,7 @@ function showCues(){
   const name=c.Label||c.Section||'';
   const subtitle=c.Section&&name!==c.Section&&!name.startsWith(c.Section+' ')?c.Section+'  '+name:name;
   const state=disabled?'Disabled':c.Live?'Live':c.Selected?'Selected':'';
+  mark(num,c.SectionColor);
   text(num,String(c.Index));text(title,c.Title||name);text(part,c.Title&&subtitle!==c.Title?subtitle:'');text(badge,state);
   const kind='cue'+(c.Live?' live':c.Selected?' selected':'');
   const label=[(disabled?'Cue ':'Take cue ')+c.Index,c.Title,part.textContent,state].filter(Boolean).join(', ');
@@ -215,7 +228,7 @@ function showCues(){
   if(b.ariaLabel!==label)b.ariaLabel=label;
  }
 }
-function render(d){
+function render(d,reveal=false){
  operator=d.Ok===true&&d.CanControl===true;
  $('workspace').hidden=!d.Ok;$('workspace').classList.toggle('operating',operator);$('controls').hidden=!operator;
  if(!operator)clearControls();
@@ -227,6 +240,9 @@ function render(d){
  connection(operator?'Operator':'Monitor',true);text($('status'),'');
  text($('program'),d.Black?'Blackout':d.Current||d.CurrentText?'Current':'Standby');
  $('program').className=d.Black?'meta black':'meta';
+ $('program').dataset.idle=String(!d.Black&&!d.Current&&!d.CurrentText);
+ mark($('nowName'),d.CurrentSectionColor);
+ mark($('nextName'),d.NextSectionColor);
  text($('nowName'),d.Current!==d.CurrentText?d.Current:'');
  text($('current'),d.CurrentText);
  $('upcoming').hidden=!d.Next&&!d.NextText;
@@ -240,6 +256,17 @@ function render(d){
  const live=cues.findIndex(c=>c.Live),active=live>=0?live:cues.findIndex(c=>c.Selected);
  if(active>=shown)shown=Math.ceil((active+1)/24)*24;
  showCues();
+ // Only an explicit navigation command moves the independently scrolling
+ // desktop list. Never pull focus, follow polls, or shift the mobile page.
+ if(reveal&&active>=0){
+  const list=$('cueList'),target=tiles[active]?.b;
+  if(target&&list.scrollHeight>list.clientHeight&&getComputedStyle(list).overflowY==='auto'){
+   const visible=list.getBoundingClientRect(),row=target.getBoundingClientRect();
+   const top=visible.top+list.querySelector('h2').offsetHeight+4,bottom=visible.bottom-4;
+   if(row.top<top)list.scrollTop+=row.top-top;
+   else if(row.bottom>bottom)list.scrollTop+=row.bottom-bottom;
+  }
+ }
 }
 
 function token(){return $('key').value.trim();}
@@ -287,7 +314,7 @@ async function command(name,index,textValue,seconds,occurrenceKey){
   }else if(!reply.Ok&&!read&&operator&&reply.CanControl){
    if(name==='take'&&Array.isArray(reply.Cues)){cues=reply.Cues;showCues();}
    text($('feedback'),name==='timer-add'?'No active service countdown.':reply.Message||'Action unavailable.');
-  }else render(reply);
+  }else render(reply,name==='previous'||name==='next'||name==='take');
  }catch{
   if(activeCheck(key,false,serial))render({Ok:false,Message:read?'Connection lost. Check the network.':'Connection lost. Check the live output before trying again.'});
  }finally{
@@ -320,7 +347,16 @@ $('controls').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.repeat)e.preventDefault();
 },true);
 $('cue').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.repeat&&!$('take').disabled){e.preventDefault();$('take').click();}});
-$('more').onclick=()=>{const first=shown;shown+=24;showCues();tiles[first]?.b.focus();};
+$('more').onclick=()=>{
+ const first=tiles.length;
+ shown+=24;showCues();
+ // Only an explicit expansion may reveal a new button. Focusing it using
+ // browser defaults can race an unfinished wheel scroll and clip the outline.
+ const target=tiles.slice(first).find(tile=>!tile.b.disabled)?.b??
+  ($('more').hidden?$('cueList').querySelector('h2'):$('more'));
+ target.focus({preventScroll:true});
+ target.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
+};
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>command(b.dataset.cmd,b.dataset.cmd==='take'?Number($('cue').value):null));
 document.addEventListener?.('visibilitychange',()=>{
  if(inPicture()){
@@ -346,7 +382,7 @@ setInterval(()=>{if(!inPicture())command('status');},1000);
    string response="",contentType,code,csp;byte[]? binary=null;
    var nonce=Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
    csp="default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'; base-uri 'none'";
-   if(req[0]=="GET"&&req[1]=="/"){response=Page.Replace("__NONCE__",nonce);contentType="text/html; charset=utf-8";code="200 OK";}
+   if(req[0]=="GET"&&req[1]=="/"){response=OperatorWeb.Remote(Page).Replace("__NONCE__",nonce);contentType="text/html; charset=utf-8";code="200 OK";}
    else if(req[0]=="GET"&&req[1]=="/screen"){
     contentType="text/plain";var supplied=h.GetValueOrDefault("X-Presenter-Token")??"";var origin=h.GetValueOrDefault("Origin");
     bool same=origin==null||origin==Url.TrimEnd('/');bool permitted=ScreenToken!=null&&supplied.Length==ScreenToken.Length&&CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied),Encoding.UTF8.GetBytes(ScreenToken));
@@ -362,7 +398,7 @@ setInterval(()=>{if(!inPicture())command('status');},1000);
     else{
      byte[] body=new byte[len];await stream.ReadExactlyAsync(body,token);
      if(!valid){code="403 Forbidden";response=JsonSerializer.Serialize(new ControlReply(false,"Unauthorized"));}
-     else{ControlReply reply;try{var cmd=JsonSerializer.Deserialize<ControlCommand>(body,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});if(monitorToken&&cmd?.Command!="status")reply=new(false,"Monitor token cannot control output");else{reply=ControlCommands.Known(cmd?.Command)?await handle(cmd! with{Token=null},token):new(false,"Unknown command");if(monitorToken)reply=reply with{CanControl=false,Cues=null,Macros=null,Looks=null,Props=null,PropsUp=null};}}catch{reply=new(false,"Invalid request");}
+     else{ControlReply reply;try{var cmd=JsonSerializer.Deserialize<ControlCommand>(body,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});if(monitorToken&&cmd?.Command!="status")reply=new(false,"Monitor token cannot control output");else{reply=ControlCommands.Known(cmd?.Command)?await handle(cmd! with{Token=null},token):new(false,"Unknown command");if(monitorToken)reply=reply with{CanControl=false,Cues=null,Macros=null,Looks=null,Props=null,PropsUp=null,CurrentSectionColor=null,NextSectionColor=null};}}catch{reply=new(false,"Invalid request");}
      code="200 OK";response=JsonSerializer.Serialize(reply);}
     }
    }else{code="404 Not Found";contentType="text/plain";response="Not found";}

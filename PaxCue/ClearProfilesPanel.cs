@@ -5,7 +5,7 @@ namespace PresenterStudio;
 public partial class MainWindow{
  Guid? activeClearProfile;Button? clearGroupButton;long lastAutomationStop;
  void SyncAutomationStop(Snapshot s){
-  if(s.AutomationStopSerial<=lastAutomationStop)return;lastAutomationStop=s.AutomationStopSerial;var serial=lastAutomationStop;Dispatcher.BeginInvoke(new Action(()=>{if(lastAutomationStop==serial)StopAutomation();}));
+  if(s.AutomationStopSerial<=lastAutomationStop)return;lastAutomationStop=s.AutomationStopSerial;var serial=lastAutomationStop;Dispatcher.BeginInvoke(new Action(()=>{if(lastAutomationStop==serial)StopTimelines();}));
  }
  void PerformClearGroup(){
   if(activeClearProfile is Guid id&&(doc.ClearProfiles??[]).Any(p=>p.Id==id)){engine.Execute(new CueAction(ActionKind.ClearProfile,Argument:id.ToString()));return;}

@@ -22,7 +22,7 @@ public partial class MainWindow{
  }
  internal sealed partial class WallEditor:Grid{
   const double SW=1920,SH=1080,Gap=130,Under=180,Head=260;
-  sealed class Card{public Guid Id;public readonly Canvas Root=new();public readonly Surface Face=new(){Width=SW,Height=SH,Checker=true};public readonly Border Edge=new(){Width=SW+24,Height=SH+24,BorderThickness=new Thickness(12)};public readonly WallCaption Label=new();public Scene? Shown,Back;public Point At;}
+  sealed class Card{public Guid Id;public readonly Canvas Root=new();public readonly Surface Face=new(){Width=SW,Height=SH,Checker=true};public readonly Border Edge=new(){Width=SW+24,Height=SH+24,BorderThickness=new Thickness(12)};public readonly WallCaption Label=new();public Scene? Shown,Back,Thumbnail;public Point At;}
   // A normal text control rounds glyphs to world pixels before the zoom transform.
   // Draw once at the effective label size, as for the section headings.
   sealed class WallCaption:DrawnElement{
@@ -33,27 +33,27 @@ public partial class MainWindow{
    public double CaptionSize{set{if(size!=value){size=value;InvalidateVisual();}}}
    public Brush Ink{set{if(foreground!=value){foreground=value;InvalidateVisual();}}}
    protected override void OnRender(DrawingContext context){
-    var label=new FormattedText(text,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,captionFace,size,foreground,1){MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis,MaxTextWidth=SW};
+    var label=new FormattedText(text,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,captionFace,size,foreground,VisualTreeHelper.GetDpi(this).PixelsPerDip){MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis,MaxTextWidth=SW};
     context.DrawText(label,new Point(0,size*.08));
    }
   }
   enum Hold{None,Pan,Slide,Move,Pull,Turn,Line,Draw}
   readonly MainWindow m;readonly Presentation opened;readonly TextBlock where;readonly Dictionary<Guid,Card> cards=[];readonly List<(string Name,Brush Tone,Rect Place,Guid First)> parts=[];
-  readonly Grid view=new(){ClipToBounds=true,Background=Ui.Deep};readonly Canvas world=new(),afloat=new();readonly ScaleTransform zoom=new(.1,.1);readonly TranslateTransform slide=new();readonly Marks marks;
+  readonly Grid view=new(){ClipToBounds=true,Background=Ui.Ground};readonly Canvas world=new(),afloat=new();readonly ScaleTransform zoom=new(.1,.1);readonly TranslateTransform slide=new();readonly Marks marks;
   double scale=.1;Vector off;Rect aim;bool wholeWall=true;Rect all;
   // Every state the song has been in since the editor opened, and where we are in it.
   readonly List<(Presentation Song,Guid Cue,string Say)> past=[];int step;Presentation? pending;string pendingSay="";Presentation Song=>past[step].Song;Presentation Now=>pending??Song;
   Guid cue;Guid? pick;WallReach reach;Element? copied;
   Hold hold;Point press,last;bool moved;Card? held;Element grip=null!;Scene before=null!;int gx,gy,line;readonly List<(double X,double Y)> stroke=[];List<(bool Upright,double At)> guides=[];(Point From,Point To)? bar;Func<Presentation,(Presentation Song,Guid Go)>? landing;bool drawing;string drawColor="#FFD84A";double drawWidth=12;
-  internal bool Near=>!wholeWall&&scale*SW>view.ActualWidth*.4;Card Current=>cards[cue];Cue CueNow=>Now.Cues.Single(c=>c.Id==cue);Scene SceneNow=>CueNow.Visual;Element? Picked=>pick is Guid id?SceneNow.Elements.FirstOrDefault(e=>e.Id==id):null;
+  internal bool Near=>!wholeWall&&(fitted||scale*SW>view.ActualWidth*.4);Card Current=>cards[cue];Cue CueNow=>Now.Cues.Single(c=>c.Id==cue);Scene SceneNow=>CueNow.Visual;Element? Picked=>pick is Guid id?SceneNow.Elements.FirstOrDefault(e=>e.Id==id):null;
   internal WallEditor(MainWindow m,Presentation song,Guid start,StackPanel tools,TextBlock where){
    this.m=m;opened=song;this.where=where;past.Add((song,start,"Opened"));cue=song.Cues.Any(c=>c.Id==start)?start:WallEdits.Order(song).First().Cue.Id;marks=new(this);Focusable=true;this.FocusVisualStyle=null;AutomationProperties.SetName(this,"Slide wall");this.PreviewKeyDown+=(_,e)=>PressKey(e);
    var move=new TransformGroup();move.Children.Add(zoom);move.Children.Add(slide);world.RenderTransform=move;world.Children.Add(marks);PanelBase.SetZIndex(marks,50);view.Children.Add(world);view.Children.Add(afloat);
-   ColumnDefinitions.Add(new(){Width=GridLength.Auto});ColumnDefinitions.Add(new());RowDefinitions.Add(new());RowDefinitions.Add(new(){Height=GridLength.Auto});RowDefinitions.Add(new(){Height=GridLength.Auto});SetColumn(view,1);Children.Add(view);BuildTools(tools);
+   ColumnDefinitions.Add(new(){Width=GridLength.Auto});ColumnDefinitions.Add(new());RowDefinitions.Add(new());RowDefinitions.Add(new(){Height=GridLength.Auto});RowDefinitions.Add(new(){Height=GridLength.Auto});MakeDesk();BuildTools(tools);
    view.MouseLeftButtonDown+=(_,e)=>{Focus();view.CaptureMouse();Do(()=>Down(e.GetPosition(view)));e.Handled=true;};view.MouseMove+=(_,e)=>{var p=e.GetPosition(view);if(e.LeftButton==MouseButtonState.Pressed&&view.IsMouseCaptured||e.MiddleButton==MouseButtonState.Pressed&&hold==Hold.Pan)Do(()=>Drag(p,Keyboard.Modifiers));else Over(p);};view.MouseLeftButtonUp+=(_,e)=>{if(!view.IsMouseCaptured)return;var p=e.GetPosition(view);var was=hold;view.ReleaseMouseCapture();hold=was;Do(()=>Up(p));};
    view.LostMouseCapture+=(_,_)=>{if(hold!=Hold.None&&Mouse.LeftButton!=MouseButtonState.Pressed)return;if(hold!=Hold.None)LetGo();};
    view.MouseDown+=(_,e)=>{if(e.ChangedButton!=MouseButton.Middle)return;CloseFloat();hold=Hold.Pan;held=null;moved=true;last=press=e.GetPosition(view);};view.MouseUp+=(_,e)=>{if(e.ChangedButton==MouseButton.Middle)LetGo();};view.MouseRightButtonUp+=(_,e)=>{Focus();Do(()=>RingAt(e.GetPosition(view)));e.Handled=true;};
-   view.MouseWheel+=(_,e)=>{Zoom(e.GetPosition(view),Math.Pow(1.0016,e.Delta));e.Handled=true;};view.SizeChanged+=(_,_)=>{Place(false);Aim(wholeWall?all:aim,0);Settled();};
+   view.MouseWheel+=(_,e)=>{Zoom(e.GetPosition(view),Math.Pow(1.0016,e.Delta));e.Handled=true;};view.SizeChanged+=(_,_)=>FitWorkspace();
    view.AllowDrop=true;view.DragOver+=(_,e)=>{e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};view.Drop+=(_,e)=>{if(e.Data.GetData(DataFormats.FileDrop) is string[] files)Do(()=>{var w=World(e.GetPosition(view));if(CardAt(w) is Card c&&c.Id!=cue)Choose(c.Id);AddFiles(files,CardAt(w) is Card at?w-(Vector)at.At:null);});e.Handled=true;};
    Loaded+=(_,_)=>{Focus();if(!m.verify)Dispatcher.BeginInvoke(DispatcherPriority.Background,()=>Open(cue));};Place(false);Refresh();WallHelp("Click words to change them. Right-click anywhere for tools.");
   }
@@ -76,40 +76,51 @@ public partial class MainWindow{
     var (g,cues)=blocks[i];parts.Add((g?.Name??T("Slides"),ToneOr(g?.Color,"#7C8492"),new Rect(at.X,at.Y,w*(SW+Gap)-Gap,Head+(cues.Length+w-1)/w*(SH+Under+Gap)-Gap),cues[0].Id));
     for(int k=0;k<cues.Length;k++){var c=cues[k];bool made=!cards.TryGetValue(c.Id,out var card);if(made)card=cards[c.Id]=Make(c.Id);card!.At=new(at.X+k%w*(SW+Gap),at.Y+Head+k/w*(SH+Under+Gap));card.Label.Text=$"{++number}   {c.Name}";card.Label.ToolTip=c.Name;AutomationProperties.SetName(card.Face,card.Label.Text);
      if(travel&&!made){Motion.To(card.Root,Canvas.LeftProperty,card.At.X,320);Motion.To(card.Root,Canvas.TopProperty,card.At.Y,320);}else{card.Root.BeginAnimation(Canvas.LeftProperty,null);card.Root.BeginAnimation(Canvas.TopProperty,null);Canvas.SetLeft(card.Root,card.At.X);Canvas.SetTop(card.Root,card.At.Y);}}
-   });if(!cards.ContainsKey(cue))cue=order[0].Cue.Id;marks.InvalidateVisual();
+   });if(!cards.ContainsKey(cue))cue=order[0].Cue.Id;IndexSlides();Crisp();marks.InvalidateVisual();
   }
-  Card Make(Guid id){var c=new Card{Id=id};Edge_(c);Canvas.SetTop(c.Label,SH+16);c.Root.Children.Add(c.Edge);c.Root.Children.Add(c.Face);c.Root.Children.Add(c.Label);c.Face.CacheMode=new BitmapCache{RenderAtScale=Now.Cues.Length>60?.25:.4};AutomationProperties.SetName(c.Face,"Slide");world.Children.Add(c.Root);return c;}
+  Card Make(Guid id){var c=new Card{Id=id};Edge_(c);Canvas.SetTop(c.Label,SH+16);c.Root.Children.Add(c.Edge);c.Root.Children.Add(c.Face);c.Root.Children.Add(c.Label);DesignPreview.Quality(c.Face);AutomationProperties.SetName(c.Face,"Slide");world.Children.Add(c.Root);return c;}
   /// <summary>Draws a state of the song. Slides that did not change are left alone.</summary>
   void Show(Presentation p){
    var order=WallEdits.Order(p).Select(x=>x.Cue).ToArray();if(order.Length!=cards.Count||order.Any(c=>!cards.ContainsKey(c.Id)))Place(true);Scene? back=null;
-   foreach(var c in order){if(c.Actions.Any(a=>a.Kind is ActionKind.SetPlane&&a.Target==Plane.Media||a.Kind==ActionKind.ClearPlanes&&(a.Target&Plane.Media)!=0))back=SlidePicture.Behind(c);var card=cards[c.Id];var scene=words!=null&&c.Id==wordsCue?c.Visual with{Elements=c.Visual.Elements.Where(e=>e.Id!=wordsId).ToArray()}:c.Visual;if(ReferenceEquals(card.Shown,scene)&&ReferenceEquals(card.Back,back))continue;card.Shown=scene;card.Face.Behind=card.Back=back;card.Face.Preview(scene.Seen());}
+   foreach(var c in order){if(c.Actions.Any(a=>a.Kind is ActionKind.SetPlane&&a.Target==Plane.Media||a.Kind==ActionKind.ClearPlanes&&(a.Target&Plane.Media)!=0))back=SlidePicture.Behind(c);var card=cards[c.Id];card.Thumbnail=c.Visual;var scene=words!=null&&c.Id==wordsCue?c.Visual with{Elements=c.Visual.Elements.Where(e=>e.Id!=wordsId).ToArray()}:c.Visual;if(ReferenceEquals(card.Shown,scene)&&ReferenceEquals(card.Back,back))continue;card.Shown=scene;card.Face.Behind=card.Back=back;card.Face.Preview(scene.Seen());}
+   UpdateFilm();
    marks.InvalidateVisual();
   }
-  /// <summary>Orange is on screen now, white is the slide being worked on, blue is every slide the next change will reach.</summary>
+  /// <summary>A live marker follows the real program. Choosing a draft never moves it.</summary>
   internal void Edges(){
-   var s=m.engine.State;Guid? live=!s.AudienceBlack&&s.Layers.ContainsKey(Plane.Slide)&&s.Current?.Presentation==opened.Id?s.Current.CueId:null;var also=WallEdits.Within(Now,cue,reach);
-   foreach(var c in cards.Values){c.Edge.BorderBrush=c.Id==live?Ui.Live:c.Id==cue?Brushes.White:also.Contains(c.Id)&&reach!=WallReach.Slide?Ui.Blue:Brushes.Transparent;c.Label.Ink=c.Id==live?Ui.Live:c.Id==cue?TextMain:TextMuted;}
+   var s=m.engine.State;
+   onScreen=!s.AudienceBlack&&s.Layers.ContainsKey(Plane.Slide)&&s.Current?.Presentation==opened.Id?s.Current.CueId:null;
+   var also=WallEdits.Within(Now,cue,reach);
+   foreach(var c in cards.Values) {
+    bool live=c.Id==onScreen,editing=c.Id==cue,affected=also.Contains(c.Id)&&reach!=WallReach.Slide;
+    c.Edge.BorderBrush=fitted?Ui.Line:live?Ui.Live:editing?Ui.Sky:affected?Ui.Edge:Brushes.Transparent;
+    c.Label.Ink=live?Ui.Live:editing?Ui.Sky:TextMuted;
+    AutomationProperties.SetItemStatus(c.Face,live?LiveLabel:editing?T("Selected"):"");
+   }
+   liveNotice.Visibility=onScreen==cue&&fitted?Visibility.Visible:Visibility.Collapsed;
+   FollowFilm();
+   UpdateFilm();
   }
-  void Refresh(){Show(Now);Edges();Bar_();int n=WallEdits.Order(Now).Select((x,i)=>(x.Cue.Id,i)).First(x=>x.Id==cue).i+1;int changed=WallEdits.Changes(opened,Now);where.Text=$"Slide {n} of {Now.Cues.Length}"+(changed>0?$"   {changed} changed":"");Ribbon();}
+  void Refresh(){Show(Now);Edges();Bar_();int n=WallEdits.Order(Now).Select((x,i)=>(x.Cue.Id,i)).First(x=>x.Id==cue).i+1;int changed=WallEdits.Changes(opened,Now);DraftPosition(where,n,Now.Cues.Length,changed);Ribbon();}
   // ---- The camera ----------------------------------------------------------------------------
   Point World(Point p)=>new((p.X-off.X)/scale,(p.Y-off.Y)/scale);Point Screen(Point w)=>new(w.X*scale+off.X,w.Y*scale+off.Y);
   internal Point OnScreen(Guid id,double x,double y){var a=cards[id].At;return Screen(new(a.X+x,a.Y+y));}
   void Aim(Rect r,int ms){
-   aim=r;double vw=view.ActualWidth,vh=view.ActualHeight;if(vw<50||vh<50)return;double pad=wholeWall?26:64;double top=wholeWall?14:58,foot=wholeWall?14:28;scale=Math.Clamp(Math.Min((vw-pad*2)/r.Width,(vh-top-foot)/r.Height),.012,1.6);off=new(vw/2-(r.X+r.Width/2)*scale,top+(vh-top-foot)/2-(r.Y+r.Height/2)*scale);Camera(ms);
+   aim=r;double vw=view.ActualWidth,vh=view.ActualHeight;if(vw<50||vh<50)return;double pad=wholeWall?20:22;double top=wholeWall?12:54,foot=wholeWall?12:20;scale=Math.Clamp(Math.Min((vw-pad*2)/r.Width,(vh-top-foot)/r.Height),.012,1.6);off=new(vw/2-(r.X+r.Width/2)*scale,top+(vh-top-foot)/2-(r.Y+r.Height/2)*scale);Camera(ms);
   }
-  void Camera(int ms){var ease=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseInOut};Motion.To(zoom,ScaleTransform.ScaleXProperty,scale,ms,ease);Motion.To(zoom,ScaleTransform.ScaleYProperty,scale,ms,ease);Motion.To(slide,TranslateTransform.XProperty,off.X,ms,ease);Motion.To(slide,TranslateTransform.YProperty,off.Y,ms,ease);marks.InvalidateVisual();double thick=Math.Clamp(3/scale,2,26),label=Math.Clamp(12/scale,8,150);
+  void Camera(int ms){var ease=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseInOut};Motion.To(zoom,ScaleTransform.ScaleXProperty,scale,ms,ease);Motion.To(zoom,ScaleTransform.ScaleYProperty,scale,ms,ease);Motion.To(slide,TranslateTransform.XProperty,off.X,ms,ease);Motion.To(slide,TranslateTransform.YProperty,off.Y,ms,ease);marks.InvalidateVisual();double thick=Math.Clamp((fitted?1:2)/scale,1,26),label=Math.Clamp(13/scale,8,150);
    if(Math.Abs(thick-edgeWide)<.3&&Math.Abs(label-wallLabelSize)<.3&&showWallLabels==(scale*label>=9))return;
    edgeWide=thick;wallLabelSize=label;showWallLabels=scale*label>=9;foreach(var c in cards.Values)Edge_(c);}
-  double edgeWide=12,wallLabelSize=78;bool showWallLabels=true;void Edge_(Card c){c.Edge.Width=SW+edgeWide*2;c.Edge.Height=SH+edgeWide*2;c.Edge.BorderThickness=new Thickness(edgeWide);Canvas.SetLeft(c.Edge,-edgeWide);Canvas.SetTop(c.Edge,-edgeWide);c.Label.CaptionSize=wallLabelSize;c.Label.Visibility=showWallLabels?Visibility.Visible:Visibility.Collapsed;}
-  void Zoom(Point at,double by){CloseFloat();var w=World(at);scale=Math.Clamp(scale*by,.012,3);off=new(at.X-w.X*scale,at.Y-w.Y*scale);wholeWall=false;aim=new(World(new()),World(new(view.ActualWidth,view.ActualHeight)));Camera(70);Look_();}
+  double edgeWide=12,wallLabelSize=78;bool showWallLabels=true;void Edge_(Card c){c.Edge.Width=SW+edgeWide*2;c.Edge.Height=SH+edgeWide*2;c.Edge.BorderThickness=new Thickness(edgeWide);Canvas.SetLeft(c.Edge,-edgeWide);Canvas.SetTop(c.Edge,-edgeWide);c.Label.CaptionSize=wallLabelSize;c.Label.Visibility=!fitted&&showWallLabels?Visibility.Visible:Visibility.Collapsed;}
+  void Zoom(Point at,double by){CloseFloat();SetFocusPlane(false);var w=World(at);scale=Math.Clamp(scale*by,.012,3);off=new(at.X-w.X*scale,at.Y-w.Y*scale);wholeWall=false;aim=new(World(new()),World(new(view.ActualWidth,view.ActualHeight)));Camera(70);Look_();}
   // After moving about by hand, the slide in the middle of the window is the one being worked on.
   void Look_(){if(!Near&&words!=null)EndWords();if(Near&&words==null){var mid=World(new(view.ActualWidth/2,view.ActualHeight/2));if(CardAt(mid) is Card c&&c.Id!=cue)Choose(c.Id);}Settled();}
-  void Settled(){Bar_();SyncWallKey();}
-  internal void WholeWall(){EndWords();Settle();CloseFloat();pick=null;wholeWall=true;Aim(all,380);Refresh();Settled();WallHelp("Click a slide to open it, or drag it to another place.");}
-  internal void Open(Guid id){Choose(id);wholeWall=false;Aim(new Rect(cards[id].At,new Size(SW,SH)),380);Settled();WallHelp("Click words to change them. Right-click anywhere for tools.");}
-  void Choose(Guid id){if(id==cue&&cards.ContainsKey(id)){Refresh();return;}EndWords();Settle();var was=cards.GetValueOrDefault(cue);cue=id;pick=null;if(was!=null)was.Face.CacheMode=new BitmapCache{RenderAtScale=Now.Cues.Length>60?.25:.4};Current.Face.CacheMode=null;Refresh();}
+  void Settled(){Edges();Bar_();SyncWallKey();}
+  internal void WholeWall(){EndWords();Settle();CloseFloat();pick=null;wholeWall=true;SetFocusPlane(false);Aim(all,180);Refresh();Settled();WallHelp("Click a slide to open it, or drag it to another place.");}
+  internal void Open(Guid id){bool animate=wholeWall;Choose(id);wholeWall=false;SetFocusPlane(true);Aim(new Rect(cards[id].At,new Size(SW,SH)),animate?180:0);Settled();WallHelp("Click words to change them. Right-click anywhere for tools.");}
+  void Choose(Guid id){if(id==cue&&cards.ContainsKey(id)){Refresh();return;}EndWords();Settle();cue=id;pick=null;Crisp();Refresh();}
   void Step(int by){var o=WallEdits.Order(Now).Select(x=>x.Cue.Id).ToArray();int at=Array.IndexOf(o,cue)+by;if(at<0||at>=o.Length)return;if(Near)Open(o[at]);else Choose(o[at]);}
-  Card? CardAt(Point w)=>cards.Values.FirstOrDefault(c=>new Rect(c.At,new Size(SW,SH)).Contains(w));
+  Card? CardAt(Point w)=>cards.Values.FirstOrDefault(c=>(!fitted||c.Id==cue)&&new Rect(c.At,new Size(SW,SH)).Contains(w));
   Card Nearest(Point w)=>cards.Values.MinBy(c=>(c.At+new Vector(SW/2,SH/2)-w).LengthSquared)!;
   // ---- Changes -------------------------------------------------------------------------------
   /// <summary>Shows a change on every slide it reaches. It is kept when Settle runs, and gone when Drop runs.</summary>
@@ -163,13 +174,13 @@ public partial class MainWindow{
   internal void Drag(Point p,ModifierKeys keys=ModifierKeys.None){
    if(hold==Hold.None)return;if(!moved&&(p-press).Length<4)return;bool first=!moved;moved=true;var w=World(p);var from=World(press);var q=w-(Vector)Current.At;var by=w-from;guides=[];bar=null;bool shift=(keys&ModifierKeys.Shift)!=0,free=(keys&ModifierKeys.Control)!=0;
    switch(hold){
-    case Hold.Pan:off+=p-last;last=p;wholeWall=false;aim=new(World(new()),World(new(view.ActualWidth,view.ActualHeight)));Camera(0);PlaceBar();break;
+    case Hold.Pan:SetFocusPlane(false);off+=p-last;last=p;wholeWall=false;aim=new(World(new()),World(new(view.ActualWidth,view.ActualHeight)));Camera(0);PlaceBar();break;
     case Hold.Slide:held!.Root.RenderTransform=new TranslateTransform(by.X,by.Y);PanelBase.SetZIndex(held.Root,40);held.Root.Opacity=.8;var near=cards.Values.Where(c=>c!=held).MinBy(c=>(c.At+new Vector(SW/2,SH/2)-w).LengthSquared);if(near==null)break;bool after=w.X>near.At.X+SW/2;double bx=after?near.At.X+SW+Gap/2:near.At.X-Gap/2;bar=(new(bx,near.At.Y),new(bx,near.At.Y+SH));var id=held.Id;var to=near.Id;landing=s=>(WallEdits.Move(s,id,to,after),id);marks.InvalidateVisual();break;
     case Hold.Move:if(grip.Locked){hold=Hold.Pan;last=p;break;}if(shift){if(Math.Abs(by.X)>Math.Abs(by.Y))by=new(by.X,0);else by=new(0,by.Y);}var d=free||grip.Rotation!=0?by:Snap(by);Change(s=>s with{Elements=s.Elements.Select(e=>e.Id==grip.Id||grip.ObjectGroup!=null&&e.ObjectGroup==grip.ObjectGroup?e with{X=Math.Round(e.X+d.X,1),Y=Math.Round(e.Y+d.Y,1)}:e).ToArray()},"Moved");break;
     case Hold.Turn:var c0=Mid(grip);double a=Math.Atan2(q.Y-c0.Y,q.X-c0.X)*180/Math.PI+90;if(a>180)a-=360;if(!free){double r=Math.Round(a/45)*45;if(Math.Abs(a-r)<4)a=r;}a=Math.Round(a,1);Shape(e=>e with{Rotation=a},"Turned");break;
     case Hold.Pull:Shape(e=>Pull(e,q,shift),"Resized");break;
     case Hold.Draw:stroke.Add((q.X,q.Y));marks.InvalidateVisual();break;
-    case Hold.Line:if(first){wholeWall=false;var home=parts.First(x=>x.Place.Contains(Current.At+new Vector(9,9)));Aim(home.Place,300);Bar_();w=World(p);carried=WallEdits.Lift(grip,line).Line.Value;}carriedAt=w;LineOver(w);break;
+    case Hold.Line:if(first){wholeWall=false;SetFocusPlane(false);var home=parts.First(x=>x.Place.Contains(Current.At+new Vector(9,9)));Aim(home.Place,300);Bar_();w=World(p);carried=WallEdits.Lift(grip,line).Line.Value;}carriedAt=w;LineOver(w);break;
    }
   }
   internal void Up(Point p){
@@ -225,7 +236,14 @@ public partial class MainWindow{
   void ChooseFile(bool video,Action<string[]> use){var f=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Filter=video?"Video|*.mp4;*.avi;*.mov;*.wmv":"Image|*.png;*.jpg;*.jpeg;*.bmp"};if(f.ShowDialog(m)==true)use(f.FileNames);}
   internal void AddSlide(){EndWords();Settle();bool near=Near;var made=WallEdits.Twin(CueNow,"New slide",true);Keep(WallEdits.Insert(Song,cue,made),"Added a slide",made.Id);cue=made.Id;pick=null;Crisp();Open(cue);if(SceneNow.Elements.FirstOrDefault(WallEdits.Words) is Element e)BeginWords(e.Id,null);}
   internal void TwinSlide(){EndWords();Settle();bool near=Near;var n=CueNow.Name;var made=WallEdits.Twin(CueNow,n.Length>190?n:n+" copy",false);Keep(WallEdits.Insert(Song,cue,made),"Duplicated a slide",made.Id);pick=null;Crisp();if(near)Open(cue);else{Refresh();Aim(all,320);}}
-  void Crisp(){foreach(var c in cards.Values)if((c.Face.CacheMode==null)!=(c.Id==cue))c.Face.CacheMode=c.Id==cue?null:new BitmapCache{RenderAtScale=Now.Cues.Length>60?.25:.4};}
+  void Crisp(){
+   // Scale the vector surface directly. A fixed, undersampled bitmap cache
+   // made text fuzzy, especially when zooming in on the first slide.
+   foreach(var c in cards.Values){
+    c.Root.Visibility=fitted&&c.Id!=cue?Visibility.Hidden:Visibility.Visible;
+    c.Label.Visibility=!fitted&&showWallLabels?Visibility.Visible:Visibility.Collapsed;
+   }
+  }
   internal void RemoveSlide(){EndWords();Settle();var o=WallEdits.Order(Song).Select(x=>x.Cue.Id).ToArray();if(o.Length==1)throw new InvalidOperationException("A presentation needs at least one slide.");bool near=Near;int at=Array.IndexOf(o,cue);var next=o[at==o.Length-1?at-1:at+1];var gone=cue;Keep(SlideEdits.Remove(Song,[gone]),"Removed a slide",next);pick=null;Crisp();if(near)Open(cue);else{Refresh();Aim(all,320);}Tell_("Removed the slide. Ctrl+Z puts it back.");}
   internal void Delete(){
    if(Picked is not Element e){RemoveSlide();return;}if(e.Locked)throw new InvalidOperationException("Unlock it first.");EndWords();Settle();Change(s=>s with{Elements=s.Elements.Where(x=>x.Id!=e.Id&&(e.ObjectGroup==null||x.ObjectGroup!=e.ObjectGroup)).ToArray()},"Removed");pick=null;Settle();
